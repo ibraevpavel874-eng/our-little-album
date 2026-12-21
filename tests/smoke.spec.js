@@ -261,6 +261,7 @@ test('postcard creator renders a photo and exports a designed canvas', async ({ 
     await openPostcard();
   });
   await expect(page.locator('#postcardMessageStatus')).toContainText('Предпросмотр готов');
+  await expect(page.locator('#downloadPostcardButton')).toBeEnabled();
   const canvas = await page.locator('#postcardCanvas').evaluate(node => ({
     width: node.width,
     height: node.height,
@@ -540,5 +541,25 @@ test('failed MP3 settings save keeps the previous track and removes the new uplo
   expect(result.removed).toHaveLength(1);
   expect(result.removed[0]).toContain('/music/');
   expect(result.status).toContain('старый трек оставлен');
+});
+
+test('in-progress photo styling displays a non-clickable progress state', async ({ page }) => {
+  await page.goto('/');
+  await page.evaluate(async () => {
+    document.getElementById('appScreen').classList.remove('hidden');
+    currentPhotos = [{
+      id: 'working-photo',
+      original_path: 'couple/working.jpg',
+      cartoon_path: null,
+      processing_status: 'pending'
+    }];
+    retryingPhotoIds.add('working-photo');
+    sb.storage.from = () => ({
+      createSignedUrls: async paths => ({ data: paths.map(path => ({ path, signedUrl: 'data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=' })), error: null })
+    });
+    await switchTab('real');
+  });
+  await expect(page.locator('.photo-processing-status')).toContainText('Создаём стилизацию');
+  await expect(page.locator('.retry-style')).toHaveCount(0);
 });
 
