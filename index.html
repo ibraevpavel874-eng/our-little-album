@@ -76,8 +76,6 @@ button:active{transform:scale(.985)}
 @media(max-width:780px){.moment-actions{width:100%}.moment-actions button{flex:1}.moment-tools span{max-width:none}}
 .card .favorite{position:absolute;left:8px;top:8px;width:32px;height:32px;padding:0;margin:0;border-radius:50%;background:rgba(255,255,255,.9);color:#715e50;font-size:18px;line-height:1}
 .card .favorite.is-favorite{color:#9b5965}
-.card .retry-style{position:absolute;right:8px;bottom:8px;width:auto;max-width:calc(100% - 58px);padding:7px 10px;margin:0;border-radius:9px;background:rgba(255,255,255,.92);color:#5d5148;font-size:10px;line-height:1.2;white-space:normal}
-.card .photo-processing-status{position:absolute;right:8px;bottom:8px;max-width:calc(100% - 58px);padding:7px 10px;border-radius:9px;background:rgba(255,255,255,.92);color:#5d5148;font-size:10px;line-height:1.2}
 .card .photo-date{position:absolute;left:8px;bottom:8px;padding:5px 8px;border-radius:8px;background:rgba(20,20,20,.58);color:#fff;font-size:11px}
 .extras-modal{position:fixed;inset:0;z-index:1100;background:rgba(20,20,20,.48);display:flex;align-items:center;justify-content:center;padding:18px}
 .extras-card{position:relative;width:min(560px,100%);max-height:90vh;overflow:auto;background:var(--panel);color:var(--text);border:1px solid var(--border);border-radius:22px;padding:26px;box-shadow:0 24px 80px rgba(0,0,0,.2)}
@@ -156,7 +154,6 @@ button:active{transform:scale(.985)}
     </div>
     <div class="tabs">
       <button id="tabReal" class="tab-btn active" onclick="switchTab('real')">Моменты</button>
-      <button id="tabCartoon" class="tab-btn" onclick="switchTab('cartoon')">Стилизация</button>
       <button id="tabFavorites" class="tab-btn" onclick="switchTab('favorites')">Избранное</button>
       <button id="tabHistory" class="tab-btn" onclick="switchTab('history')">История</button>
     </div>
@@ -214,17 +211,6 @@ button:active{transform:scale(.985)}
         <div id="supabaseCheckResult" class="extras-message" role="status" aria-live="polite">Проверка выполнится после входа и проверит доступ к данным вашей пары, фотографиям и закрытому хранилищу. Никакие ваши записи или фотографии не будут изменены.</div>
       </div>
       <div class="settings-item">
-        <label>Стиль ИИ-стилизации</label>
-        <select id="animeStyle" onchange="saveAnimeStyle(this.value)">
-          <option value="portrait">Мягкое аниме</option>
-          <option value="hayao">Тёплая рисованная иллюстрация</option>
-          <option value="shinkai">Романтичное яркое аниме</option>
-          <option value="paprika">Выразительный мультфильм</option>
-        </select>
-        <div id="animeStyleInfo" style="font-size:11px;color:var(--muted);margin-top:-3px">Выбранный стиль применяется к новым фотографиям.</div>
-        <div id="animeStyleNotice" style="font-size:11px;color:var(--muted);margin-top:5px">Обработка выполняется в браузере: фото не отправляется стороннему сервису стилизации. Оригинал сохраняется отдельно. Первый запуск может занять больше времени из-за загрузки модели. Модели AnimeGANv2 разрешены для некоммерческого использования; коммерческое применение требует разрешения автора.</div>
-      </div>
-      <div class="settings-item">
         <label>Добавить фото</label>
         <div class="upload-btn">
           <button style="width:100%">+ Загрузить фото</button>
@@ -235,7 +221,7 @@ button:active{transform:scale(.985)}
     </aside>
     <main>
       <div class="album-heading"><div><div class="kicker">PK · OUR LITTLE WORLD</div><h1 id="albumTitle">История, которую вы создаёте вместе.</h1><p id="albumSubtitle">Маленькие моменты, которые хочется сохранить.</p></div><div class="edition">private collection · for two</div></div>
-      <div class="moment-tools"><div class="moment-actions"><button class="secondary" type="button" onclick="showRandomMoment()">Случайный момент</button><button class="secondary" type="button" onclick="showThisDay()">Этот день в истории</button><button class="secondary" type="button" onclick="openPostcard()">Создать открытку</button></div><span id="favoriteHint">Несколько вариантов AnimeGANv2. Обработка идёт в браузере, оригинал остаётся в альбоме. Первая обработка выбранного стиля скачивает модель (~9 МБ). Это рисованные стили, не чиби и не акварель.</span></div>
+      <div class="moment-tools"><div class="moment-actions"><button class="secondary" type="button" onclick="showRandomMoment()">Случайный момент</button><button class="secondary" type="button" onclick="showThisDay()">Этот день в истории</button><button class="secondary" type="button" onclick="openPostcard()">Создать открытку</button></div><span id="favoriteHint">Только ваши настоящие фотографии. Они хранятся в закрытом альбоме и открываются по защищённым временным ссылкам.</span></div>
       <div id="gallery" class="gallery"></div>
       <div id="emptyMsg" class="empty hidden">Здесь пока пусто — добавьте первое фото ♡</div>
     </main>
@@ -305,7 +291,6 @@ let coupleExtras = { notes: [], capsules: [], specialDates: [] };
 let activeExtraType = 'notes';
 let extrasLoadError = '';
 let extrasSaving = false;
-const retryingPhotoIds = new Set();
 let postcardRenderToken = 0;
 let postcardReady = false;
 let musicCtx = null, masterGain = null, musicTimer = null;
@@ -819,20 +804,18 @@ function formatPhotoDate(value) {
   return Number.isNaN(date.getTime()) ? '' : date.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' });
 }
 async function renderGallery() {
-  gallery.innerHTML = '';
+  gallery.replaceChildren();
   const favorites = new Set(getFavoriteIds());
-  let visiblePhotos = currentPhotos.filter(p => {
-    if (currentTab === 'real') return Boolean(p.original_path);
-    if (currentTab === 'cartoon') return Boolean(p.cartoon_path);
-    if (currentTab === 'favorites') return Boolean(p.original_path) && favorites.has(p.id);
-    return Boolean(p.original_path);
+  let visiblePhotos = currentPhotos.filter(photo => {
+    if (!photo.original_path) return false;
+    if (currentTab === 'favorites') return favorites.has(photo.id);
+    return true;
   });
   if (currentTab === 'history') {
     visiblePhotos.sort((a, b) => new Date(a.created_at || 0) - new Date(b.created_at || 0));
   }
   const titles = {
     real: ['Наши моменты', 'Оригинальные фотографии, такими, какими вы их сохранили.'],
-    cartoon: ['Стилизация', 'Здесь появятся обработанные версии ваших фотографий.'],
     favorites: ['Избранное', 'Моменты, к которым хочется возвращаться.'],
     history: ['История в фотографиях', 'Все ваши моменты в хронологическом порядке.']
   };
@@ -840,13 +823,12 @@ async function renderGallery() {
   albumSubtitle.textContent = titles[currentTab][1];
   const emptyTexts = {
     real: 'Здесь пока пусто — добавьте первое фото.',
-    cartoon: 'Здесь пока нет стилизованных фотографий.',
     favorites: 'Вы ещё не добавили фотографии в избранное.',
     history: 'История начнётся с первой фотографии.'
   };
   emptyMsg.textContent = emptyTexts[currentTab];
   emptyMsg.classList.toggle('hidden', visiblePhotos.length > 0);
-  const paths = visiblePhotos.map(p => currentTab === 'cartoon' ? p.cartoon_path : p.original_path).filter(Boolean);
+  const paths = visiblePhotos.map(photo => photo.original_path).filter(Boolean);
   if (!paths.length) return;
 
   const { data: signed, error } = await sb.storage.from('our-photos').createSignedUrls(paths, 3600);
@@ -858,31 +840,30 @@ async function renderGallery() {
   const map = {};
   (signed || []).forEach(item => { if (item.signedUrl && item.path) map[item.path] = item.signedUrl; });
 
-  visiblePhotos.forEach(p => {
-    const path = currentTab === 'cartoon' ? p.cartoon_path : p.original_path;
-    const url = path ? map[path] : null;
+  visiblePhotos.forEach(photo => {
+    const url = map[photo.original_path];
     if (!url) return;
     const card = document.createElement('div');
     card.className = 'card';
     const img = document.createElement('img');
     img.src = url;
-    img.alt = currentTab === 'cartoon' ? 'Стилизованная фотография' : 'Фотография из вашего альбома';
+    img.alt = 'Фотография из вашего альбома';
     img.loading = 'lazy';
     img.addEventListener('click', () => openLightbox(url));
 
     const favorite = document.createElement('button');
-    favorite.className = 'favorite' + (favorites.has(p.id) ? ' is-favorite' : '');
+    favorite.className = 'favorite' + (favorites.has(photo.id) ? ' is-favorite' : '');
     favorite.type = 'button';
-    favorite.textContent = favorites.has(p.id) ? '★' : '☆';
-    favorite.setAttribute('aria-label', favorites.has(p.id) ? 'Убрать из избранного' : 'Добавить в избранное');
+    favorite.textContent = favorites.has(photo.id) ? '★' : '☆';
+    favorite.setAttribute('aria-label', favorites.has(photo.id) ? 'Убрать из избранного' : 'Добавить в избранное');
     favorite.addEventListener('click', event => {
       event.stopPropagation();
-      setFavorite(p.id, !favorites.has(p.id));
+      setFavorite(photo.id, !favorites.has(photo.id));
     });
 
     const date = document.createElement('span');
     date.className = 'photo-date';
-    date.textContent = formatPhotoDate(p.created_at);
+    date.textContent = formatPhotoDate(photo.created_at);
 
     const remove = document.createElement('button');
     remove.className = 'del';
@@ -891,32 +872,9 @@ async function renderGallery() {
     remove.setAttribute('aria-label', 'Удалить фотографию');
     remove.addEventListener('click', event => {
       event.stopPropagation();
-      deletePhoto(p.id, p.original_path || '', p.cartoon_path || '');
+      deletePhoto(photo.id, photo.original_path || '', photo.cartoon_path || '');
     });
-    card.append(img, favorite, date);
-    if (currentTab === 'real' && !p.cartoon_path) {
-      if (retryingPhotoIds.has(p.id)) {
-        const status = document.createElement('span');
-        status.className = 'photo-processing-status';
-        status.textContent = 'Создаём стилизацию…';
-        card.appendChild(status);
-      } else {
-        const retry = document.createElement('button');
-        retry.className = 'retry-style';
-        retry.type = 'button';
-        retry.textContent = p.processing_status === 'failed'
-          ? 'Повторить стилизацию'
-          : p.processing_status === 'pending'
-            ? 'Продолжить стилизацию'
-            : 'Создать стилизацию';
-        retry.addEventListener('click', event => {
-          event.stopPropagation();
-          retryAnime(p);
-        });
-        card.appendChild(retry);
-      }
-    }
-    card.appendChild(remove);
+    card.append(img, favorite, date, remove);
     gallery.appendChild(card);
   });
   if (visiblePhotos.length && !gallery.children.length) {
@@ -1082,9 +1040,9 @@ async function showRandomMoment() {
   openLightbox(data.signedUrl);
 }
 function switchTab(tab) {
-  if (!['real','cartoon','favorites','history'].includes(tab)) tab = 'real';
+  if (!['real','favorites','history'].includes(tab)) tab = 'real';
   currentTab = tab;
-  for (const [name, id] of Object.entries({real:'tabReal',cartoon:'tabCartoon',favorites:'tabFavorites',history:'tabHistory'})) {
+  for (const [name, id] of Object.entries({real:'tabReal',favorites:'tabFavorites',history:'tabHistory'})) {
     document.getElementById(id).classList.toggle('active', tab === name);
   }
   renderGallery();
@@ -1118,247 +1076,56 @@ function resizeToJpeg(file, maxSize = 1600, q = 0.85) {
   });
 }
 
-const ORT_SCRIPT_URL = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/ort.min.js';
-const ANIME_MODELS = {
-  portrait: {
-    label: 'Мягкое аниме',
-    url: 'https://cdn.jsdelivr.net/gh/josephrocca/anime-gan-v2-web@c46f6b02f5e4c3941fae5aca4473a1b58e807f90/anime-gan-v2.onnx'
-  },
-  hayao: {
-    label: 'Тёплая рисованная иллюстрация',
-    layout: 'nhwc',
-    url: 'https://huggingface.co/vumichien/AnimeGANv2_Hayao/resolve/f84714b47ad2c7e930c5f3d5dff58fe91659be95/AnimeGANv2_Hayao.onnx'
-  },
-  shinkai: {
-    label: 'Романтичное яркое аниме',
-    layout: 'nhwc',
-    url: 'https://huggingface.co/vumichien/AnimeGANv2_Shinkai/resolve/14924f86716b32dc451808a538d75669eb590660/AnimeGANv2_Shinkai.onnx'
-  },
-  paprika: {
-    label: 'Выразительный мультфильм',
-    layout: 'nhwc',
-    url: 'https://huggingface.co/vumichien/AnimeGANv2_Paprika/resolve/46047fa061ed84ed6c0e36b63282b341c352f35c/AnimeGANv2_Paprika.onnx'
-  }
-};
-let animeSessionPromises = {};
-let animeScriptPromise = null;
-
-function getAnimeStyle() {
-  const value = document.getElementById('animeStyle')?.value || localStorage.getItem('pk_anime_style') || 'portrait';
-  return Object.prototype.hasOwnProperty.call(ANIME_MODELS, value) ? value : 'portrait';
-}
-function saveAnimeStyle(value) {
-  const style = Object.prototype.hasOwnProperty.call(ANIME_MODELS, value) ? value : 'portrait';
-  localStorage.setItem('pk_anime_style', style);
-  const info = document.getElementById('animeStyleInfo');
-  if (info) info.textContent = 'Выбран стиль: ' + ANIME_MODELS[style].label + '. Применяется к новым фотографиям.';
-}
-
-function loadAnimeRuntime() {
-  if (window.ort) return Promise.resolve(window.ort);
-  if (!animeScriptPromise) {
-    animeScriptPromise = new Promise((resolve, reject) => {
-      const script = document.createElement('script');
-      script.src = ORT_SCRIPT_URL;
-      script.onload = () => window.ort ? resolve(window.ort) : reject(new Error('Библиотека обработки не загрузилась'));
-      script.onerror = () => reject(new Error('Не удалось загрузить библиотеку обработки'));
-      document.head.appendChild(script);
-    }).catch(error => {
-      animeScriptPromise = null;
-      throw error;
-    });
-  }
-  return animeScriptPromise;
-}
-async function getAnimeSession(style = 'portrait') {
-  if (!Object.prototype.hasOwnProperty.call(ANIME_MODELS, style)) style = 'portrait';
-  if (!animeSessionPromises[style]) {
-    animeSessionPromises[style] = (async () => {
-      const ort = await loadAnimeRuntime();
-      ort.env.wasm.numThreads = 1;
-      ort.env.wasm.wasmPaths = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/';
-      const response = await fetch(ANIME_MODELS[style].url);
-      if (!response.ok) throw new Error('Не удалось скачать модель «' + ANIME_MODELS[style].label + '»');
-      const model = await response.arrayBuffer();
-      return ort.InferenceSession.create(model, { executionProviders: ['wasm'] });
-    })().catch(error => {
-      delete animeSessionPromises[style];
-      throw error;
-    });
-  }
-  return animeSessionPromises[style];
-}
-async function createAnimeBlob(file, style = 'portrait') {
-  const ort = await loadAnimeRuntime();
-  const session = await getAnimeSession(style);
-  const bitmap = await createImageBitmap(file);
-  try {
-    const size = 512;
-    const scale = Math.min(size / bitmap.width, size / bitmap.height);
-    const drawWidth = Math.max(1, Math.round(bitmap.width * scale));
-    const drawHeight = Math.max(1, Math.round(bitmap.height * scale));
-    const offsetX = Math.floor((size - drawWidth) / 2);
-    const offsetY = Math.floor((size - drawHeight) / 2);
-    const inputCanvas = document.createElement('canvas');
-    inputCanvas.width = size;
-    inputCanvas.height = size;
-    const inputContext = inputCanvas.getContext('2d', { willReadFrequently: true });
-    inputContext.fillStyle = '#777777';
-    inputContext.fillRect(0, 0, size, size);
-    inputContext.drawImage(bitmap, offsetX, offsetY, drawWidth, drawHeight);
-    const pixels = inputContext.getImageData(0, 0, size, size).data;
-    const plane = size * size;
-    const modelLayout = ANIME_MODELS[style]?.layout || 'nchw';
-    const input = new Float32Array(plane * 3);
-    for (let i = 0; i < plane; i++) {
-      const red = pixels[i * 4] / 127.5 - 1;
-      const green = pixels[i * 4 + 1] / 127.5 - 1;
-      const blue = pixels[i * 4 + 2] / 127.5 - 1;
-      if (modelLayout === 'nhwc') {
-        input[i * 3] = red;
-        input[i * 3 + 1] = green;
-        input[i * 3 + 2] = blue;
-      } else {
-        input[i] = red;
-        input[plane + i] = green;
-        input[plane * 2 + i] = blue;
-      }
-    }
-    const inputName = session.inputNames[0] || 'input.1';
-    const outputName = session.outputNames[0] || '940';
-    const feeds = {};
-    const inputShape = modelLayout === 'nhwc' ? [1, size, size, 3] : [1, 3, size, size];
-    feeds[inputName] = new ort.Tensor('float32', input, inputShape);
-    const results = await session.run(feeds);
-    const output = results[outputName]?.data;
-    if (!output || output.length < plane * 3) throw new Error('Модель вернула изображение в неизвестном формате');
-
-    const outputPixels = new Uint8ClampedArray(plane * 4);
-    for (let i = 0; i < plane; i++) {
-      for (let channel = 0; channel < 3; channel++) {
-        const outputIndex = modelLayout === 'nhwc' ? i * 3 + channel : channel * plane + i;
-        const value = Math.max(0, Math.min(1, output[outputIndex] * 0.5 + 0.5));
-        outputPixels[i * 4 + channel] = Math.round(value * 255);
-      }
-      outputPixels[i * 4 + 3] = 255;
-    }
-    const outputCanvas = document.createElement('canvas');
-    outputCanvas.width = size;
-    outputCanvas.height = size;
-    outputCanvas.getContext('2d').putImageData(new ImageData(outputPixels, size, size), 0, 0);
-
-    const maxSide = 1600;
-    const finalScale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
-    const finalCanvas = document.createElement('canvas');
-    finalCanvas.width = Math.max(1, Math.round(bitmap.width * finalScale));
-    finalCanvas.height = Math.max(1, Math.round(bitmap.height * finalScale));
-    finalCanvas.getContext('2d').drawImage(
-      outputCanvas,
-      offsetX, offsetY, drawWidth, drawHeight,
-      0, 0, finalCanvas.width, finalCanvas.height
-    );
-    return await new Promise((resolve, reject) => {
-      finalCanvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('Не удалось сохранить результат стилизации')), 'image/jpeg', 0.9);
-    });
-  } finally {
-    bitmap.close?.();
-  }
-}
-async function retryAnime(photo) {
-  if (!currentCouple || !photo?.id || !photo.original_path || retryingPhotoIds.has(photo.id)) return;
-  retryingPhotoIds.add(photo.id);
-  uploadMsg.textContent = 'Повторно загружаем оригинал для стилизации…';
-  await renderGallery();
-  try {
-    const { data: original, error } = await sb.storage.from('our-photos').download(photo.original_path);
-    if (error || !original) throw error || new Error('Оригинальный файл не найден');
-    let style = photo.cartoon_style === 'animeganv2'
-      ? 'portrait'
-      : photo.cartoon_style?.startsWith('animeganv2_')
-        ? photo.cartoon_style.replace('animeganv2_', '')
-        : getAnimeStyle();
-    if (!Object.prototype.hasOwnProperty.call(ANIME_MODELS, style)) style = getAnimeStyle();
-    const storedStyle = style === 'portrait' ? 'animeganv2' : 'animeganv2_' + style;
-    const { error: pendingError } = await sb.from('photos').update({
-      processing_status: 'pending',
-      cartoon_style: storedStyle
-    }).eq('id', photo.id);
-    if (pendingError) throw pendingError;
-    const file = new File([original], 'original.jpg', { type: original.type || 'image/jpeg' });
-    await createAnimeVersion(file, photo.id, style);
-    uploadMsg.textContent = 'Стилизованная версия успешно создана.';
-  } catch (styleError) {
-    try { await sb.from('photos').update({ processing_status: 'failed' }).eq('id', photo.id); } catch (_) {}
-    uploadMsg.textContent = 'Не удалось создать стилизованную версию: ' + (styleError.message || 'ошибка модели');
-  } finally {
-    retryingPhotoIds.delete(photo.id);
-    await loadPhotos();
-  }
-}
-async function createAnimeVersion(file, photoId, style = 'portrait') {
-  const animeBlob = await createAnimeBlob(file, style);
-  const animePath = currentCouple.id + '/anime_' + photoId + '.jpg';
-  const { error: uploadError } = await sb.storage.from('our-photos').upload(animePath, animeBlob, {
-    contentType: 'image/jpeg',
-    upsert: true
-  });
-  if (uploadError) throw uploadError;
-  const { error: updateError } = await sb.from('photos').update({
-    cartoon_path: animePath,
-    cartoon_style: style === 'portrait' ? 'animeganv2' : 'animeganv2_' + style,
-    processing_status: 'done'
-  }).eq('id', photoId);
-  if (updateError) {
-    await sb.storage.from('our-photos').remove([animePath]);
-    throw updateError;
-  }
-}
-
 async function handleUpload(e) {
   const files = Array.from(e.target.files || []);
   if (!files.length) return;
-  uploadMsg.textContent = "Загружаем оригиналы и готовим стилизацию…";
-  let failedStyles = 0;
-  let savedOriginals = 0;
-  let styleFailureMessage = '';
+  if (!currentCouple || !currentUser) {
+    uploadMsg.textContent = 'Сначала войдите в свой аккаунт и откройте альбом пары.';
+    e.target.value = '';
+    return;
+  }
+  uploadMsg.textContent = 'Сохраняем оригинальные фотографии…';
+  let saved = 0;
+  let failed = 0;
   for (const file of files) {
+    let originalPath = '';
     try {
-      const id = crypto.randomUUID ? crypto.randomUUID() : Date.now() + Math.random();
-      const origPath = `${currentCouple.id}/orig_${id}.jpg`;
-      const origBlob = await resizeToJpeg(file);
-      const { error: e1 } = await sb.storage.from('our-photos').upload(origPath, origBlob, { contentType: 'image/jpeg' });
-      if (e1) throw e1;
-      const selectedStyle = getAnimeStyle();
-      const storedStyle = selectedStyle === 'portrait' ? 'animeganv2' : 'animeganv2_' + selectedStyle;
-      const { data: photoRow, error: e2 } = await sb.from('photos').insert({
-        couple_id: currentCouple.id, uploaded_by: currentUser.id,
-        original_path: origPath, cartoon_path: null,
-        cartoon_style: storedStyle, processing_status: 'pending'
-      }).select().single();
-      if (e2 || !photoRow) {
-        await sb.storage.from('our-photos').remove([origPath]);
-        throw e2 || new Error('Не удалось создать запись фотографии');
+      if (!file.type.startsWith('image/') || file.type === 'image/svg+xml') {
+        throw new Error('Поддерживаются обычные фотографии. SVG и другие файлы не принимаются.');
       }
-      savedOriginals++;
-      uploadMsg.textContent = 'Оригинал сохранён. Создаём аниме-версию…';
-      try {
-        await createAnimeVersion(file, photoRow.id, selectedStyle);
-      } catch (styleError) {
-        failedStyles++;
-        styleFailureMessage = styleError.message || 'неизвестная ошибка модели';
-        await sb.from('photos').update({ processing_status: 'failed' }).eq('id', photoRow.id);
-        console.error('AnimeGANv2:', styleError);
+      if (file.size > 25 * 1024 * 1024) {
+        throw new Error('Файл «' + file.name + '» больше 25 МБ.');
       }
-    } catch (err) {
-      uploadMsg.textContent = "Ошибка: " + (err.message || err.error_description || JSON.stringify(err));
-      return;
+      const id = crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(16).slice(2);
+      originalPath = currentCouple.id + '/orig_' + id + '.jpg';
+      const originalBlob = await resizeToJpeg(file);
+      const { error: uploadError } = await sb.storage.from('our-photos').upload(originalPath, originalBlob, {
+        contentType: 'image/jpeg',
+        upsert: false
+      });
+      if (uploadError) throw uploadError;
+      const { error: rowError } = await sb.from('photos').insert({
+        couple_id: currentCouple.id,
+        uploaded_by: currentUser.id,
+        original_path: originalPath
+      });
+      if (rowError) {
+        const { error: cleanupError } = await sb.storage.from('our-photos').remove([originalPath]);
+        if (cleanupError) console.error('PK upload rollback failed:', cleanupError);
+        throw rowError;
+      }
+      saved++;
+    } catch (error) {
+      failed++;
+      console.error('PK photo upload:', error);
+      uploadMsg.textContent = 'Не удалось сохранить «' + file.name + '»: ' + (error.message || 'ошибка загрузки');
     }
   }
-  uploadMsg.textContent = failedStyles
-    ? `Сохранено оригиналов: ${savedOriginals}. Не удалось создать аниме-версий: ${failedStyles}. Причина: ${styleFailureMessage}. Оригиналы остались в альбоме.`
-    : `Готово: сохранено фотографий — ${savedOriginals}, аниме-версии созданы.`;
+  if (saved && !failed) uploadMsg.textContent = 'Готово. Добавлено фотографий: ' + saved + '.';
+  else if (saved && failed) uploadMsg.textContent = 'Сохранено фотографий: ' + saved + '. Не удалось добавить: ' + failed + '.';
+  else if (failed) uploadMsg.textContent = 'Не удалось сохранить фотографии. Проверьте соединение и права доступа.';
   e.target.value = '';
-  await loadPhotos();
+  if (saved) await loadPhotos();
 }
 
 async function deletePhoto(id, orig, cart) {
@@ -1542,12 +1309,6 @@ function setVolume(v) {
   clearTimeout(volumeSaveTimer);
   volumeSaveTimer = setTimeout(() => saveSettings({ volume: Number(v) }), 450);
 }
-
-const savedAnimeStyle = localStorage.getItem('pk_anime_style');
-if (savedAnimeStyle && Object.prototype.hasOwnProperty.call(ANIME_MODELS, savedAnimeStyle)) {
-  document.getElementById('animeStyle').value = savedAnimeStyle;
-}
-saveAnimeStyle(getAnimeStyle());
 
 checkSession();
 sb.auth.onAuthStateChange(() => checkSession());
