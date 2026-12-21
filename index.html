@@ -1103,6 +1103,7 @@ async function retryAnime(photo) {
   if (!currentCouple || !photo?.id || !photo.original_path || retryingPhotoIds.has(photo.id)) return;
   retryingPhotoIds.add(photo.id);
   uploadMsg.textContent = 'Повторно загружаем оригинал для стилизации…';
+  await renderGallery();
   try {
     const { data: original, error } = await sb.storage.from('our-photos').download(photo.original_path);
     if (error || !original) throw error || new Error('Оригинальный файл не найден');
