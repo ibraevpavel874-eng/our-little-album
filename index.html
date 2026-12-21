@@ -232,6 +232,8 @@ button:disabled{opacity:.55;cursor:not-allowed;transform:none}
         <button class="secondary" type="button" onclick="openExtras('capsules')">Капсула времени</button>
         <button class="secondary" type="button" onclick="openExtras('specialDates')">Особые даты</button>
         <button class="secondary" type="button" onclick="openExtras('timeline')">Наша история</button>
+        <button class="secondary" type="button" onclick="downloadMemoriesBackup()">Скачать резервную копию записей</button>
+        <div id="backupStatus" style="font-size:11px;color:var(--muted);margin-top:5px" role="status" aria-live="polite">Можно сохранить копию посланий, капсул и важных дат на устройство.</div>
       </div>
       <div class="settings-item">
         <label>Код для девушки</label>
@@ -749,6 +751,36 @@ async function retryLoadCoupleExtras() {
     button.disabled = false;
   }
 }
+function downloadMemoriesBackup() {
+  const status = document.getElementById('backupStatus');
+  if (!extrasReady || extrasLoadError) {
+    status.textContent = 'Сначала дождитесь загрузки общих записей. Мы не будем создавать пустую копию.';
+    return;
+  }
+  const backup = {
+    format: 'PK memories backup',
+    version: 1,
+    exportedAt: new Date().toISOString(),
+    data: {
+      notes: coupleExtras.notes || [],
+      capsules: coupleExtras.capsules || [],
+      specialDates: coupleExtras.specialDates || [],
+      timeline: coupleExtras.timeline || [],
+      favorites: coupleExtras.favorites || []
+    }
+  };
+  const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'PK-memories-' + getLocalDateInputValue() + '.json';
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  status.textContent = 'Резервная копия записей скачана. Фотографии и MP3 в этот файл не входят.';
+}
+
 async function saveCoupleExtras() {
   if (extrasLoadError || !extrasReady) throw new Error('Сначала дождитесь успешной загрузки сохранённых записей. Старые данные не изменены.');
   if (!currentCouple?.id) throw new Error('Не найдена ваша пара.');
