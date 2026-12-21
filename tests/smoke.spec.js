@@ -579,7 +579,7 @@ test('shared memories cannot be overwritten when the initial download fails', as
   await expect(page.locator('#extraSaveButton')).toBeDisabled();
   await page.locator('#extraTitle').fill('Новая запись');
   await page.locator('#extraText').fill('Не перезаписывай старые данные.');
-  await page.locator('#extraSaveButton').click();
+  await page.evaluate(() => saveExtra());
   expect(await page.evaluate(() => window.__extraUploads)).toBe(0);
 });
 
