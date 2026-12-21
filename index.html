@@ -716,6 +716,7 @@ async function handleUpload(e) {
   uploadMsg.textContent = "Загружаем оригиналы и готовим стилизацию…";
   let failedStyles = 0;
   let savedOriginals = 0;
+  let styleFailureMessage = '';
   for (const file of files) {
     try {
       const id = crypto.randomUUID ? crypto.randomUUID() : Date.now() + Math.random();
@@ -738,6 +739,7 @@ async function handleUpload(e) {
         await createAnimeVersion(file, photoRow.id);
       } catch (styleError) {
         failedStyles++;
+        styleFailureMessage = styleError.message || 'неизвестная ошибка модели';
         await sb.from('photos').update({ processing_status: 'failed' }).eq('id', photoRow.id);
         console.error('AnimeGANv2:', styleError);
       }
@@ -747,7 +749,7 @@ async function handleUpload(e) {
     }
   }
   uploadMsg.textContent = failedStyles
-    ? `Сохранено оригиналов: ${savedOriginals}. Не удалось создать аниме-версий: ${failedStyles}. Оригиналы остались в альбоме.`
+    ? `Сохранено оригиналов: ${savedOriginals}. Не удалось создать аниме-версий: ${failedStyles}. Причина: ${styleFailureMessage}. Оригиналы остались в альбоме.`
     : `Готово: сохранено фотографий — ${savedOriginals}, аниме-версии созданы.`;
   e.target.value = '';
   await loadPhotos();
