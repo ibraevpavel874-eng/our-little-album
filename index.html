@@ -306,22 +306,60 @@ async function loadPhotos() {
 
 async function renderGallery() {
   gallery.innerHTML = '';
-  emptyMsg.classList.toggle('hidden', currentPhotos.length > 0);
-  const paths = [];
-  currentPhotos.forEach(p => { if (p.original_path) paths.push(p.original_path); if (p.cartoon_path) paths.push(p.cartoon_path); });
+  const visiblePhotos = currentPhotos.filter(p =>
+    currentTab === 'real' ? Boolean(p.original_path) : Boolean(p.cartoon_path)
+  );
+  emptyMsg.textContent = currentTab === 'real'
+    ? 'Здесь пока пусто — добавьте первое фото.'
+    : 'Здесь пока нет стилизованных фотографий.';
+  emptyMsg.classList.toggle('hidden', visiblePhotos.length > 0);
+  const paths = visiblePhotos
+    .map(p => currentTab === 'real' ? p.original_path : p.cartoon_path)
+    .filter(Boolean);
   if (!paths.length) return;
-  const { data: signed } = await sb.storage.from('our-photos').createSignedUrls(paths, 3600);
+
+  const { data: signed, error } = await sb.storage.from('our-photos').createSignedUrls(paths, 3600);
+  if (error) {
+    emptyMsg.textContent = 'Не удалось загрузить фотографии. Обновите страницу и попробуйте ещё раз.';
+    emptyMsg.classList.remove('hidden');
+    return;
+  }
   const map = {};
-  (signed || []).forEach(i => { if (i.signedUrl && i.path) map[i.path] = i.signedUrl; });
-  currentPhotos.forEach(p => {
+  (signed || []).forEach(item => {
+    if (item.signedUrl && item.path) map[item.path] = item.signedUrl;
+  });
+
+  visiblePhotos.forEach(p => {
     const path = currentTab === 'real' ? p.original_path : p.cartoon_path;
     const url = path ? map[path] : null;
     if (!url) return;
-    const div = document.createElement('div');
-    div.className = 'card';
-    div.innerHTML = `<img src="${url}" onclick="openLightbox('${url}')"><button class="del" onclick="deletePhoto('${p.id}','${p.original_path||''}','${p.cartoon_path||''}')">✕</button>`;
-    gallery.appendChild(div);
+
+    const card = document.createElement('div');
+    card.className = 'card';
+    const img = document.createElement('img');
+    img.src = url;
+    img.alt = currentTab === 'real' ? 'Фотография из вашего альбома' : 'Стилизованная фотография';
+    img.loading = 'lazy';
+    img.addEventListener('click', () => openLightbox(url));
+
+    const remove = document.createElement('button');
+    remove.className = 'del';
+    remove.type = 'button';
+    remove.textContent = '×';
+    remove.setAttribute('aria-label', 'Удалить фотографию');
+    remove.addEventListener('click', event => {
+      event.stopPropagation();
+      deletePhoto(p.id, p.original_path || '', p.cartoon_path || '');
+    });
+
+    card.append(img, remove);
+    gallery.appendChild(card);
   });
+
+  if (visiblePhotos.length && !gallery.children.length) {
+    emptyMsg.textContent = 'Не удалось открыть фотографии. Попробуйте обновить страницу.';
+    emptyMsg.classList.remove('hidden');
+  }
 }
 function switchTab(tab) {
   currentTab = tab;
@@ -470,7 +508,10 @@ async function handleUpload(e) {
         original_path: origPath, cartoon_path: null,
         cartoon_style: null, processing_status: 'pending'
       });
-      if (e2) throw e2;
+      if (e2) {
+        await sb.storage.from('our-photos').remove([origPath]);
+        throw e2;
+      }
     } catch (err) {
       uploadMsg.textContent = "Ошибка: " + (err.message || err.error_description || JSON.stringify(err));
       return;
