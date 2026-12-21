@@ -750,14 +750,17 @@ const ANIME_MODELS = {
   },
   hayao: {
     label: 'Тёплая рисованная иллюстрация',
+    layout: 'nhwc',
     url: 'https://huggingface.co/vumichien/AnimeGANv2_Hayao/resolve/f84714b47ad2c7e930c5f3d5dff58fe91659be95/AnimeGANv2_Hayao.onnx'
   },
   shinkai: {
     label: 'Романтичное яркое аниме',
+    layout: 'nhwc',
     url: 'https://huggingface.co/vumichien/AnimeGANv2_Shinkai/resolve/14924f86716b32dc451808a538d75669eb590660/AnimeGANv2_Shinkai.onnx'
   },
   paprika: {
     label: 'Выразительный мультфильм',
+    layout: 'nhwc',
     url: 'https://huggingface.co/vumichien/AnimeGANv2_Paprika/resolve/46047fa061ed84ed6c0e36b63282b341c352f35c/AnimeGANv2_Paprika.onnx'
   }
 };
@@ -826,16 +829,27 @@ async function createAnimeBlob(file, style = 'portrait') {
     inputContext.drawImage(bitmap, offsetX, offsetY, drawWidth, drawHeight);
     const pixels = inputContext.getImageData(0, 0, size, size).data;
     const plane = size * size;
+    const modelLayout = ANIME_MODELS[style]?.layout || 'nchw';
     const input = new Float32Array(plane * 3);
     for (let i = 0; i < plane; i++) {
-      input[i] = pixels[i * 4] / 127.5 - 1;
-      input[plane + i] = pixels[i * 4 + 1] / 127.5 - 1;
-      input[plane * 2 + i] = pixels[i * 4 + 2] / 127.5 - 1;
+      const red = pixels[i * 4] / 127.5 - 1;
+      const green = pixels[i * 4 + 1] / 127.5 - 1;
+      const blue = pixels[i * 4 + 2] / 127.5 - 1;
+      if (modelLayout === 'nhwc') {
+        input[i * 3] = red;
+        input[i * 3 + 1] = green;
+        input[i * 3 + 2] = blue;
+      } else {
+        input[i] = red;
+        input[plane + i] = green;
+        input[plane * 2 + i] = blue;
+      }
     }
     const inputName = session.inputNames[0] || 'input.1';
     const outputName = session.outputNames[0] || '940';
     const feeds = {};
-    feeds[inputName] = new ort.Tensor('float32', input, [1, 3, size, size]);
+    const inputShape = modelLayout === 'nhwc' ? [1, size, size, 3] : [1, 3, size, size];
+    feeds[inputName] = new ort.Tensor('float32', input, inputShape);
     const results = await session.run(feeds);
     const output = results[outputName]?.data;
     if (!output || output.length < plane * 3) throw new Error('Модель вернула изображение в неизвестном формате');
@@ -843,7 +857,8 @@ async function createAnimeBlob(file, style = 'portrait') {
     const outputPixels = new Uint8ClampedArray(plane * 4);
     for (let i = 0; i < plane; i++) {
       for (let channel = 0; channel < 3; channel++) {
-        const value = Math.max(0, Math.min(1, output[channel * plane + i] * 0.5 + 0.5));
+        const outputIndex = modelLayout === 'nhwc' ? i * 3 + channel : channel * plane + i;
+        const value = Math.max(0, Math.min(1, output[outputIndex] * 0.5 + 0.5));
         outputPixels[i * 4 + channel] = Math.round(value * 255);
       }
       outputPixels[i * 4 + 3] = 255;
