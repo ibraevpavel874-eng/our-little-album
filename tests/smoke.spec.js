@@ -589,3 +589,50 @@ test('membership read failure blocks duplicate couple creation', async ({ page }
   expect(result.appHidden).toBe(true);
   expect(result.message).toContain('permission denied');
 });
+
+test('mobile layout places the photo gallery before settings', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  const order = await page.evaluate(() => ({
+    gallery: getComputedStyle(document.querySelector('main')).order,
+    settings: getComputedStyle(document.querySelector('.layout > .panel')).order
+  }));
+  expect(Number(order.gallery)).toBeLessThan(Number(order.settings));
+});
+
+test('upcoming special date card shows the nearest future event', async ({ page }) => {
+  await page.goto('/');
+  const result = await page.evaluate(() => {
+    const d = new Date();
+    d.setDate(d.getDate() + 8);
+    const date = [d.getFullYear(), String(d.getMonth()+1).padStart(2,'0'), String(d.getDate()).padStart(2,'0')].join('-');
+    const farther = new Date(d);
+    farther.setDate(farther.getDate() + 20);
+    const later = [farther.getFullYear(), String(farther.getMonth()+1).padStart(2,'0'), String(farther.getDate()).padStart(2,'0')].join('-');
+    coupleExtras.specialDates = [{ id:'later', title:'Более поздний день', date:later }, { id:'near', title:'Скоро важный день', date }];
+    extrasLoadError = '';
+    updateNextSpecialDate();
+    return {
+      visible: !nextDateCard.classList.contains('hidden'),
+      title: nextDateTitle.textContent,
+      meta: nextDateMeta.textContent
+    };
+  });
+  expect(result.visible).toBe(true);
+  expect(result.title).toBe('Скоро важный день');
+  expect(result.meta).toContain('Осталось 8 дней');
+});
+
+test('timeline is displayed in date order rather than entry creation order', async ({ page }) => {
+  await page.goto('/');
+  await page.evaluate(() => {
+    coupleExtras.timeline = [
+      { id:'later', title:'Второе событие', text:'Позже', date:'2026-09-10' },
+      { id:'earlier', title:'Первое событие', text:'Раньше', date:'2024-05-01' }
+    ];
+    extrasLoadError = '';
+    openExtras('timeline');
+  });
+  const titles = await page.locator('.extra-card h3').allTextContents();
+  expect(titles).toEqual(['Первое событие','Второе событие']);
+});
