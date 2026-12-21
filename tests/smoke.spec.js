@@ -58,6 +58,7 @@ test('cartoon album shows a proper empty state when no stylized photos exist', a
 test('mobile layout does not overflow horizontally', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 800 });
   await page.goto('/');
+  await page.evaluate(() => document.getElementById('appScreen').classList.remove('hidden'));
   const dimensions = await page.evaluate(() => ({
     viewport: document.documentElement.clientWidth,
     content: document.documentElement.scrollWidth
