@@ -1107,7 +1107,10 @@ async function handleUpload(e) {
       const { error: rowError } = await sb.from('photos').insert({
         couple_id: currentCouple.id,
         uploaded_by: currentUser.id,
-        original_path: originalPath
+        original_path: originalPath,
+        cartoon_path: null,
+        cartoon_style: null,
+        processing_status: 'done'
       });
       if (rowError) {
         const { error: cleanupError } = await sb.storage.from('our-photos').remove([originalPath]);
