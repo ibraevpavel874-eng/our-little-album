@@ -1033,6 +1033,10 @@ function getFavoriteIds() {
   return [...new Set([...shared, ...local])];
 }
 async function setFavorite(id, enabled) {
+  if (extrasSaving) {
+    uploadMsg.textContent = 'Сейчас сохраняется другое изменение. Повторите действие через секунду.';
+    return;
+  }
   const previous = getFavoriteIds();
   const ids = new Set(previous);
   if (enabled) ids.add(id); else ids.delete(id);
@@ -1045,6 +1049,7 @@ async function setFavorite(id, enabled) {
     uploadMsg.textContent = 'Избранное пока сохранено только на этом устройстве. Общие записи ещё загружаются или недоступны.';
     return;
   }
+  extrasSaving = true;
   try {
     await saveCoupleExtras();
     uploadMsg.textContent = 'Избранное обновлено для вашего общего альбома.';
@@ -1053,6 +1058,8 @@ async function setFavorite(id, enabled) {
     localStorage.setItem('pk_favorite_photos', JSON.stringify(previous));
     await renderGallery();
     uploadMsg.textContent = 'Не удалось синхронизировать избранное: ' + (error.message || 'ошибка хранилища');
+  } finally {
+    extrasSaving = false;
   }
 }
 function formatPhotoDate(value) {
