@@ -76,6 +76,7 @@ button:active{transform:scale(.985)}
 @media(max-width:780px){.moment-actions{width:100%}.moment-actions button{flex:1}.moment-tools span{max-width:none}}
 .card .favorite{position:absolute;left:8px;top:8px;width:32px;height:32px;padding:0;margin:0;border-radius:50%;background:rgba(255,255,255,.9);color:#715e50;font-size:18px;line-height:1}
 .card .favorite.is-favorite{color:#9b5965}
+.card .retry-style{position:absolute;right:8px;bottom:8px;width:auto;max-width:calc(100% - 58px);padding:7px 10px;margin:0;border-radius:9px;background:rgba(255,255,255,.92);color:#5d5148;font-size:10px;line-height:1.2;white-space:normal}
 .card .photo-date{position:absolute;left:8px;bottom:8px;padding:5px 8px;border-radius:8px;background:rgba(20,20,20,.58);color:#fff;font-size:11px}
 .extras-modal{position:fixed;inset:0;z-index:1100;background:rgba(20,20,20,.48);display:flex;align-items:center;justify-content:center;padding:18px}
 .extras-card{position:relative;width:min(560px,100%);max-height:90vh;overflow:auto;background:var(--panel);color:var(--text);border:1px solid var(--border);border-radius:22px;padding:26px;box-shadow:0 24px 80px rgba(0,0,0,.2)}
@@ -647,7 +648,19 @@ async function renderGallery() {
       event.stopPropagation();
       deletePhoto(p.id, p.original_path || '', p.cartoon_path || '');
     });
-    card.append(img, favorite, date, remove);
+    card.append(img, favorite, date);
+    if (currentTab === 'real' && !p.cartoon_path) {
+      const retry = document.createElement('button');
+      retry.className = 'retry-style';
+      retry.type = 'button';
+      retry.textContent = p.processing_status === 'failed' ? 'Повторить стилизацию' : 'Создать аниме-версию';
+      retry.addEventListener('click', event => {
+        event.stopPropagation();
+        retryAnime(p);
+      });
+      card.appendChild(retry);
+    }
+    card.appendChild(remove);
     gallery.appendChild(card);
   });
   if (visiblePhotos.length && !gallery.children.length) {
@@ -810,6 +823,24 @@ async function createAnimeBlob(file) {
   } finally {
     bitmap.close?.();
   }
+}
+async function retryAnime(photo) {
+  uploadMsg.textContent = 'Повторно загружаем оригинал для стилизации…';
+  const { data: original, error } = await sb.storage.from('our-photos').download(photo.original_path);
+  if (error || !original) {
+    uploadMsg.textContent = 'Не удалось получить оригинал: ' + (error?.message || 'файл не найден');
+    return;
+  }
+  try {
+    await sb.from('photos').update({ processing_status: 'pending' }).eq('id', photo.id);
+    const file = new File([original], 'original.jpg', { type: 'image/jpeg' });
+    await createAnimeVersion(file, photo.id);
+    uploadMsg.textContent = 'Аниме-версия успешно создана.';
+  } catch (styleError) {
+    await sb.from('photos').update({ processing_status: 'failed' }).eq('id', photo.id);
+    uploadMsg.textContent = 'Не удалось создать аниме-версию: ' + (styleError.message || 'ошибка модели');
+  }
+  await loadPhotos();
 }
 async function createAnimeVersion(file, photoId) {
   const animeBlob = await createAnimeBlob(file);
