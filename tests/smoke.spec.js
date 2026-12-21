@@ -60,9 +60,11 @@ test('favorites can be added and appear in their own album', async ({ page }) =>
   await page.goto('/');
   await page.evaluate(async () => {
     document.getElementById('appScreen').classList.remove('hidden');
+    currentCouple = { id: 'couple-test' };
     currentPhotos = [{ id: 'photo-1', original_path: 'couple/photo-1.jpg', cartoon_path: null, created_at: '2026-01-02T10:00:00Z' }];
     sb.storage.from = () => ({
-      createSignedUrls: async paths => ({ data: paths.map(path => ({ path, signedUrl: 'data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=' })), error: null })
+      createSignedUrls: async paths => ({ data: paths.map(path => ({ path, signedUrl: 'data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=' })), error: null }),
+      upload: async (path, blob) => { window.__favoritesFile = await blob.text(); return { error: null }; }
     });
     await switchTab('real');
   });
@@ -71,6 +73,7 @@ test('favorites can be added and appear in their own album', async ({ page }) =>
   await page.evaluate(() => switchTab('favorites'));
   await expect(page.locator('.card')).toHaveCount(1);
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('pk_favorite_photos')))).toContain('photo-1');
+  expect(await page.evaluate(() => JSON.parse(window.__favoritesFile).favorites)).toContain('photo-1');
 });
 
 test('photo history is sorted oldest first', async ({ page }) => {
@@ -496,4 +499,71 @@ test('photo upload stores one original and does not start image processing', asy
   expect(result.rows[0].cartoon_path).toBeNull();
   expect(result.rows[0].cartoon_style).toBeNull();
   expect(result.rows[0].processing_status).toBe('done');
+});
+
+test('timeline entries save into shared couple data', async ({ page }) => {
+  await page.goto('/');
+  await page.evaluate(async () => {
+    currentCouple = { id: 'couple-test' };
+    window.__timelineFile = null;
+    sb.storage.from = () => ({
+      download: async () => ({ data: null, error: { statusCode: '404', message: 'Object not found' } }),
+      upload: async (path, blob, options) => {
+        window.__timelineFile = { path, options, content: await blob.text() };
+        return { error: null };
+      }
+    });
+    await loadCoupleExtras();
+    openExtras('timeline');
+  });
+  await page.locator('#extraTitle').fill('Первое путешествие');
+  await page.locator('#extraText').fill('День, который хочется помнить.');
+  await page.locator('#extraDate').fill('2025-08-12');
+  await page.locator('#extraSaveButton').click();
+  await expect(page.locator('#extrasMessage')).toContainText('Сохранено в общем альбоме');
+  const saved = await page.evaluate(() => window.__timelineFile);
+  expect(saved.path).toBe('couple-test/appdata.json');
+  const parsed = JSON.parse(saved.content);
+  expect(parsed.timeline[0].title).toBe('Первое путешествие');
+  expect(parsed.timeline[0].date).toBe('2025-08-12');
+});
+
+test('music player exposes playback state and a seek control for uploaded tracks', async ({ page }) => {
+  await page.goto('/');
+  const result = await page.evaluate(async () => {
+    musicUrl = 'https://music.example.test/track.mp3';
+    saveSettings = async () => true;
+    customAudio.load = () => {};
+    customAudio.play = async () => { customAudio.dispatchEvent(new Event('play')); };
+    await toggleMusic();
+    const playing = {
+      button: musicToggle.textContent,
+      state: musicTrackState.textContent,
+      hasSeek: !!musicProgress,
+      crossorigin: customAudio.hasAttribute('crossorigin')
+    };
+    stopMusic();
+    return { playing, stopped: musicToggle.textContent };
+  });
+  expect(result.playing.button).toBe('Пауза');
+  expect(result.playing.state).toBe('Сейчас играет');
+  expect(result.playing.hasSeek).toBe(true);
+  expect(result.playing.crossorigin).toBe(false);
+  expect(result.stopped).toBe('Включить музыку');
+});
+
+test('music rejects insecure external URLs before saving', async ({ page }) => {
+  await page.goto('/');
+  const result = await page.evaluate(async () => {
+    let calls = 0;
+    musicUrl = '';
+    saveSettings = async () => { calls++; return true; };
+    musicUrlInput = document.getElementById('musicUrl');
+    musicUrlInput.value = 'http://example.test/track.mp3';
+    await saveMusicUrl(musicUrlInput.value);
+    return { calls, url: musicUrl, message: musicFileStatus.textContent };
+  });
+  expect(result.calls).toBe(0);
+  expect(result.url).toBe('');
+  expect(result.message).toContain('только HTTPS');
 });
