@@ -679,3 +679,47 @@ test('shared memories can be exported as a local backup after loading', async ({
   expect(download.suggestedFilename()).toMatch(/^PK-memories-\d{4}-\d{2}-\d{2}\.json$/);
   await expect(page.locator('#backupStatus')).toContainText('Фотографии и MP3 в этот файл не входят');
 });
+
+test('special dates can repeat yearly and accept an original past date', async ({ page }) => {
+  await page.goto('/');
+  await page.evaluate(async () => {
+    currentCouple = { id: 'couple-test' };
+    extrasReady = true;
+    extrasLoadError = '';
+    window.__specialDateFile = null;
+    sb.storage.from = () => ({
+      upload: async (path, blob) => { window.__specialDateFile = await blob.text(); return { error: null }; }
+    });
+    openExtras('specialDates');
+  });
+  await expect(page.locator('#extraRepeatWrap')).toBeVisible();
+  await page.locator('#extraTitle').fill('День знакомства');
+  const past = await page.evaluate(() => {
+    const d = new Date();
+    d.setFullYear(d.getFullYear() - 2);
+    return [d.getFullYear(), String(d.getMonth()+1).padStart(2,'0'), String(d.getDate()).padStart(2,'0')].join('-');
+  });
+  await page.locator('#extraDate').fill(past);
+  await page.locator('#extraRepeatYearly').check();
+  await page.locator('#extraSaveButton').click();
+  await expect(page.locator('#extrasMessage')).toContainText('Сохранено в общем альбоме');
+  const saved = await page.evaluate(() => JSON.parse(window.__specialDateFile));
+  expect(saved.specialDates[0].repeatYearly).toBe(true);
+  expect(saved.specialDates[0].date).toBe(past);
+});
+
+test('yearly special dates calculate the next occurrence when this year has passed', async ({ page }) => {
+  await page.goto('/');
+  const result = await page.evaluate(() => {
+    const d = new Date();
+    d.setDate(d.getDate() - 20);
+    const date = [d.getFullYear(), String(d.getMonth()+1).padStart(2,'0'), String(d.getDate()).padStart(2,'0')].join('-');
+    coupleExtras.specialDates = [{ id:'yearly', title:'Наш день', date, repeatYearly:true }];
+    extrasLoadError = '';
+    updateNextSpecialDate();
+    return { visible: !nextDateCard.classList.contains('hidden'), title: nextDateTitle.textContent, meta: nextDateMeta.textContent };
+  });
+  expect(result.visible).toBe(true);
+  expect(result.title).toBe('Наш день');
+  expect(result.meta).toContain('каждый год');
+});
