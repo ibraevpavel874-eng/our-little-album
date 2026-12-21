@@ -376,3 +376,43 @@ test('personal MP3 uploads into private couple storage and updates settings', as
   expect(result.musicUrl).toContain('storage://couple-test/music/');
   expect(result.status).toContain('our-song.mp3');
 });
+
+test('all four AI styles complete the full photo-to-JPEG pipeline', async ({ page }) => {
+  test.setTimeout(240000);
+  await page.goto('/');
+  const results = await page.evaluate(async () => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 96;
+    canvas.height = 72;
+    const context = canvas.getContext('2d');
+    const gradient = context.createLinearGradient(0, 0, 96, 72);
+    gradient.addColorStop(0, '#d7a58d');
+    gradient.addColorStop(1, '#456b83');
+    context.fillStyle = gradient;
+    context.fillRect(0, 0, 96, 72);
+    context.fillStyle = '#f2d6c2';
+    context.beginPath();
+    context.arc(48, 36, 18, 0, Math.PI * 2);
+    context.fill();
+    const source = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+    const file = new File([source], 'test-photo.png', { type: 'image/png' });
+    const output = [];
+    for (const style of ['portrait', 'hayao', 'shinkai', 'paprika']) {
+      const blob = await createAnimeBlob(file, style);
+      output.push({
+        style,
+        type: blob.type,
+        size: blob.size,
+        width: (await createImageBitmap(blob)).width
+      });
+    }
+    return output;
+  });
+  expect(results.map(item => item.style)).toEqual(['portrait', 'hayao', 'shinkai', 'paprika']);
+  for (const result of results) {
+    expect(result.type).toBe('image/jpeg');
+    expect(result.size).toBeGreaterThan(1000);
+    expect(result.width).toBeGreaterThan(0);
+  }
+});
+
