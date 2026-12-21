@@ -197,6 +197,16 @@ button:active{transform:scale(.985)}
         <button class="secondary" onclick="copyInvite()">Скопировать код</button>
       </div>
       <div class="settings-item">
+        <label>Стиль ИИ-стилизации</label>
+        <select id="animeStyle" onchange="saveAnimeStyle(this.value)">
+          <option value="portrait">Мягкое аниме</option>
+          <option value="hayao">Тёплая рисованная иллюстрация</option>
+          <option value="shinkai">Романтичное яркое аниме</option>
+          <option value="paprika">Выразительный мультфильм</option>
+        </select>
+        <div id="animeStyleInfo" style="font-size:11px;color:var(--muted);margin-top:-3px">Стиль применяется к новым фотографиям. Оригиналы остаются без изменений.</div>
+      </div>
+      <div class="settings-item">
         <label>Добавить фото</label>
         <div class="upload-btn">
           <button style="width:100%">+ Загрузить фото</button>
@@ -207,7 +217,7 @@ button:active{transform:scale(.985)}
     </aside>
     <main>
       <div class="album-heading"><div><div class="kicker">PK · OUR LITTLE WORLD</div><h1 id="albumTitle">История, которую вы создаёте вместе.</h1><p id="albumSubtitle">Маленькие моменты, которые хочется сохранить.</p></div><div class="edition">private collection · for two</div></div>
-      <div class="moment-tools"><div class="moment-actions"><button class="secondary" type="button" onclick="showRandomMoment()">Случайный момент</button><button class="secondary" type="button" onclick="showThisDay()">Этот день в истории</button></div><span id="favoriteHint">AnimeGANv2: аниме-иллюстрация, не чиби. Обработка идёт в браузере; обе версии сохраняются в закрытом альбоме. Модель (~8 МБ) скачивается при первой обработке. Избранное хранится на этом устройстве.</span></div>
+      <div class="moment-tools"><div class="moment-actions"><button class="secondary" type="button" onclick="showRandomMoment()">Случайный момент</button><button class="secondary" type="button" onclick="showThisDay()">Этот день в истории</button></div><span id="favoriteHint">Несколько вариантов AnimeGANv2. Обработка идёт в браузере, оригинал остаётся в альбоме. Первая обработка выбранного стиля скачивает модель (~9 МБ). Это рисованные стили, не чиби и не акварель.</span></div>
       <div id="gallery" class="gallery"></div>
       <div id="emptyMsg" class="empty hidden">Здесь пока пусто — добавьте первое фото ♡</div>
     </main>
@@ -732,10 +742,38 @@ function resizeToJpeg(file, maxSize = 1600, q = 0.85) {
   });
 }
 
-const ANIME_MODEL_URL = 'https://cdn.jsdelivr.net/gh/josephrocca/anime-gan-v2-web@c46f6b02f5e4c3941fae5aca4473a1b58e807f90/anime-gan-v2.onnx';
 const ORT_SCRIPT_URL = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/ort.min.js';
-let animeSessionPromise = null;
+const ANIME_MODELS = {
+  portrait: {
+    label: 'Мягкое аниме',
+    url: 'https://cdn.jsdelivr.net/gh/josephrocca/anime-gan-v2-web@c46f6b02f5e4c3941fae5aca4473a1b58e807f90/anime-gan-v2.onnx'
+  },
+  hayao: {
+    label: 'Тёплая рисованная иллюстрация',
+    url: 'https://huggingface.co/vumichien/AnimeGANv2_Hayao/resolve/f84714b47ad2c7e930c5f3d5dff58fe91659be95/AnimeGANv2_Hayao.onnx'
+  },
+  shinkai: {
+    label: 'Романтичное яркое аниме',
+    url: 'https://huggingface.co/vumichien/AnimeGANv2_Shinkai/resolve/14924f86716b32dc451808a538d75669eb590660/AnimeGANv2_Shinkai.onnx'
+  },
+  paprika: {
+    label: 'Выразительный мультфильм',
+    url: 'https://huggingface.co/vumichien/AnimeGANv2_Paprika/resolve/46047fa061ed84ed6c0e36b63282b341c352f35c/AnimeGANv2_Paprika.onnx'
+  }
+};
+let animeSessionPromises = {};
 let animeScriptPromise = null;
+
+function getAnimeStyle() {
+  const value = document.getElementById('animeStyle')?.value || localStorage.getItem('pk_anime_style') || 'portrait';
+  return Object.prototype.hasOwnProperty.call(ANIME_MODELS, value) ? value : 'portrait';
+}
+function saveAnimeStyle(value) {
+  const style = Object.prototype.hasOwnProperty.call(ANIME_MODELS, value) ? value : 'portrait';
+  localStorage.setItem('pk_anime_style', style);
+  const info = document.getElementById('animeStyleInfo');
+  if (info) info.textContent = ANIME_MODELS[style].label + ' · применяется к новым фотографиям.';
+}
 
 function loadAnimeRuntime() {
   if (window.ort) return Promise.resolve(window.ort);
@@ -750,26 +788,27 @@ function loadAnimeRuntime() {
   }
   return animeScriptPromise;
 }
-async function getAnimeSession() {
-  if (!animeSessionPromise) {
-    animeSessionPromise = (async () => {
+async function getAnimeSession(style = 'portrait') {
+  if (!Object.prototype.hasOwnProperty.call(ANIME_MODELS, style)) style = 'portrait';
+  if (!animeSessionPromises[style]) {
+    animeSessionPromises[style] = (async () => {
       const ort = await loadAnimeRuntime();
       ort.env.wasm.numThreads = 1;
       ort.env.wasm.wasmPaths = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/';
-      const response = await fetch(ANIME_MODEL_URL);
-      if (!response.ok) throw new Error('Не удалось скачать модель стилизации');
+      const response = await fetch(ANIME_MODELS[style].url);
+      if (!response.ok) throw new Error('Не удалось скачать модель «' + ANIME_MODELS[style].label + '»');
       const model = await response.arrayBuffer();
       return ort.InferenceSession.create(model, { executionProviders: ['wasm'] });
     })().catch(error => {
-      animeSessionPromise = null;
+      delete animeSessionPromises[style];
       throw error;
     });
   }
-  return animeSessionPromise;
+  return animeSessionPromises[style];
 }
-async function createAnimeBlob(file) {
+async function createAnimeBlob(file, style = 'portrait') {
   const ort = await loadAnimeRuntime();
-  const session = await getAnimeSession();
+  const session = await getAnimeSession(style);
   const bitmap = await createImageBitmap(file);
   try {
     const size = 512;
@@ -838,10 +877,13 @@ async function retryAnime(photo) {
     uploadMsg.textContent = 'Не удалось получить оригинал: ' + (error?.message || 'файл не найден');
     return;
   }
+  const style = photo.cartoon_style?.startsWith('animeganv2_')
+    ? photo.cartoon_style.replace('animeganv2_', '')
+    : getAnimeStyle();
   try {
-    await sb.from('photos').update({ processing_status: 'pending' }).eq('id', photo.id);
+    await sb.from('photos').update({ processing_status: 'pending', cartoon_style: style === 'portrait' ? 'animeganv2' : 'animeganv2_' + style }).eq('id', photo.id);
     const file = new File([original], 'original.jpg', { type: 'image/jpeg' });
-    await createAnimeVersion(file, photo.id);
+    await createAnimeVersion(file, photo.id, style);
     uploadMsg.textContent = 'Аниме-версия успешно создана.';
   } catch (styleError) {
     await sb.from('photos').update({ processing_status: 'failed' }).eq('id', photo.id);
@@ -849,8 +891,8 @@ async function retryAnime(photo) {
   }
   await loadPhotos();
 }
-async function createAnimeVersion(file, photoId) {
-  const animeBlob = await createAnimeBlob(file);
+async function createAnimeVersion(file, photoId, style = 'portrait') {
+  const animeBlob = await createAnimeBlob(file, style);
   const animePath = currentCouple.id + '/anime_' + photoId + '.jpg';
   const { error: uploadError } = await sb.storage.from('our-photos').upload(animePath, animeBlob, {
     contentType: 'image/jpeg',
@@ -859,7 +901,7 @@ async function createAnimeVersion(file, photoId) {
   if (uploadError) throw uploadError;
   const { error: updateError } = await sb.from('photos').update({
     cartoon_path: animePath,
-    cartoon_style: 'animeganv2',
+    cartoon_style: style === 'portrait' ? 'animeganv2' : 'animeganv2_' + style,
     processing_status: 'done'
   }).eq('id', photoId);
   if (updateError) {
@@ -882,10 +924,12 @@ async function handleUpload(e) {
       const origBlob = await resizeToJpeg(file);
       const { error: e1 } = await sb.storage.from('our-photos').upload(origPath, origBlob, { contentType: 'image/jpeg' });
       if (e1) throw e1;
+      const selectedStyle = getAnimeStyle();
+      const storedStyle = selectedStyle === 'portrait' ? 'animeganv2' : 'animeganv2_' + selectedStyle;
       const { data: photoRow, error: e2 } = await sb.from('photos').insert({
         couple_id: currentCouple.id, uploaded_by: currentUser.id,
         original_path: origPath, cartoon_path: null,
-        cartoon_style: null, processing_status: 'pending'
+        cartoon_style: storedStyle, processing_status: 'pending'
       }).select().single();
       if (e2 || !photoRow) {
         await sb.storage.from('our-photos').remove([origPath]);
@@ -894,7 +938,7 @@ async function handleUpload(e) {
       savedOriginals++;
       uploadMsg.textContent = 'Оригинал сохранён. Создаём аниме-версию…';
       try {
-        await createAnimeVersion(file, photoRow.id);
+        await createAnimeVersion(file, photoRow.id, selectedStyle);
       } catch (styleError) {
         failedStyles++;
         styleFailureMessage = styleError.message || 'неизвестная ошибка модели';
