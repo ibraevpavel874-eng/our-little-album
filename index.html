@@ -195,7 +195,7 @@ const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
 let currentUser = null, currentCouple = null, currentPhotos = [], currentTab = 'real';
 let musicCtx = null, masterGain = null, musicTimer = null;
-let musicPlaying = false, musicStyle = 'piano', musicUrl = '';
+let musicPlaying = false, musicStyle = 'piano', musicUrl = '', volumeSaveTimer = null;
 
 async function signUp() {
   const email = authEmail.value.trim(), password = authPass.value;
@@ -280,7 +280,16 @@ async function updateStartDate(val) {
   currentCouple.start_date = val;
   updateDaysCounter();
 }
-function copyInvite() { navigator.clipboard?.writeText(currentCouple.invite_code || ''); }
+async function copyInvite() {
+  const code = currentCouple?.invite_code || '';
+  if (!code) return;
+  try {
+    await navigator.clipboard.writeText(code);
+    coupleMsg.textContent = 'Код приглашения скопирован.';
+  } catch (_) {
+    coupleMsg.textContent = 'Не удалось скопировать код. Вы можете выделить его и скопировать вручную.';
+  }
+}
 
 async function loadSettings() {
   const { data } = await sb.from('app_settings').select('*').eq('couple_id', currentCouple.id).limit(1);
@@ -721,9 +730,23 @@ async function handleUpload(e) {
 }
 
 async function deletePhoto(id, orig, cart) {
+  if (!confirm('Удалить эту фотографию и её стилизованную версию?')) return;
   const paths = [orig, cart].filter(Boolean);
-  if (paths.length) await sb.storage.from('our-photos').remove(paths);
-  await sb.from('photos').delete().eq('id', id);
+  if (paths.length) {
+    const { error: storageError } = await sb.storage.from('our-photos').remove(paths);
+    if (storageError) {
+      uploadMsg.textContent = 'Не удалось удалить файлы: ' + storageError.message;
+      return;
+    }
+  }
+  const { error: rowError } = await sb.from('photos').delete().eq('id', id);
+  if (rowError) {
+    uploadMsg.textContent = 'Файлы удалены, но запись не удалось удалить: ' + rowError.message;
+    return;
+  }
+  const favorites = new Set(getFavoriteIds());
+  favorites.delete(id);
+  localStorage.setItem('pk_favorite_photos', JSON.stringify([...favorites]));
   await loadPhotos();
 }
 function openLightbox(url) { lightboxImg.src = url; lightbox.classList.remove('hidden'); }
@@ -803,12 +826,13 @@ async function saveMusicUrl(val) {
   musicUrl = val.trim(); await saveSettings({ music_url: musicUrl });
   if (musicPlaying) { stopMusic(); await toggleMusic(); }
 }
-async function setVolume(v) {
+function setVolume(v) {
   volLabel.textContent = v;
   const vol = Number(v) / 100;
   if (customAudio) customAudio.volume = vol;
   if (masterGain && musicCtx && musicPlaying) masterGain.gain.linearRampToValueAtTime(vol * 0.35, musicCtx.currentTime + 0.1);
-  await saveSettings({ volume: Number(v) });
+  clearTimeout(volumeSaveTimer);
+  volumeSaveTimer = setTimeout(() => saveSettings({ volume: Number(v) }), 450);
 }
 
 checkSession();
