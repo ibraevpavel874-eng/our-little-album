@@ -563,3 +563,66 @@ test('in-progress photo styling displays a non-clickable progress state', async 
   await expect(page.locator('.retry-style')).toHaveCount(0);
 });
 
+test('shared memories cannot be overwritten when the initial download fails', async ({ page }) => {
+  await page.goto('/');
+  await page.evaluate(async () => {
+    currentCouple = { id: 'couple-test' };
+    window.__extraUploads = 0;
+    sb.storage.from = () => ({
+      download: async () => ({ data: null, error: { statusCode: '503', message: 'Temporary storage outage' } }),
+      upload: async () => { window.__extraUploads++; return { error: null }; }
+    });
+    try { await loadCoupleExtras(); } catch (error) { extrasLoadError = error.message; }
+    openExtras('notes');
+  });
+  await expect(page.locator('#extrasRetryButton')).toBeVisible();
+  await expect(page.locator('#extraSaveButton')).toBeDisabled();
+  await page.locator('#extraTitle').fill('Новая запись');
+  await page.locator('#extraText').fill('Не перезаписывай старые данные.');
+  await page.locator('#extraSaveButton').click();
+  expect(await page.evaluate(() => window.__extraUploads)).toBe(0);
+});
+
+test('retrying a failed memories download restores old records before saving', async ({ page }) => {
+  await page.goto('/');
+  await page.evaluate(async () => {
+    currentCouple = { id: 'couple-test' };
+    window.__downloadAttempts = 0;
+    window.__savedExtraDocument = null;
+    sb.storage.from = () => ({
+      download: async () => {
+        window.__downloadAttempts++;
+        if (window.__downloadAttempts === 1) {
+          return { data: null, error: { statusCode: '503', message: 'Temporary storage outage' } };
+        }
+        return {
+          data: new Blob([JSON.stringify({
+            notes: [{ id: 'old-note', title: 'Старая запись', text: 'Она должна сохраниться.' }],
+            capsules: [],
+            specialDates: []
+          })], { type: 'application/json' }),
+          error: null
+        };
+      },
+      upload: async (path, blob) => {
+        window.__savedExtraDocument = JSON.parse(await blob.text());
+        return { error: null };
+      }
+    });
+    try { await loadCoupleExtras(); } catch (error) { extrasLoadError = error.message; }
+    openExtras('notes');
+  });
+  await page.locator('#extrasRetryButton').click();
+  await expect(page.locator('#extrasRetryButton')).toBeHidden();
+  await expect(page.locator('#extraSaveButton')).toBeEnabled();
+  await expect(page.locator('.extra-card')).toContainText('Старая запись');
+  await page.locator('#extraTitle').fill('Новая запись');
+  await page.locator('#extraText').fill('Новая заметка.');
+  await page.locator('#extraSaveButton').click();
+  await expect(page.locator('#extrasMessage')).toContainText('Сохранено в общем альбоме');
+  const saved = await page.evaluate(() => window.__savedExtraDocument);
+  expect(saved.notes).toHaveLength(2);
+  expect(saved.notes.some(item => item.id === 'old-note')).toBe(true);
+  expect(saved.notes.some(item => item.title === 'Новая запись')).toBe(true);
+});
+
