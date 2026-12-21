@@ -258,3 +258,17 @@ test('time capsule message stays closed in the interface until its date', async 
   const saved = await page.evaluate(() => JSON.parse(window.__savedExtras));
   expect(saved.capsules[0].text).toBe('Открой это позже.');
 });
+
+
+test('photos with failed processing show a retry action', async ({ page }) => {
+  await page.goto('/');
+  await page.evaluate(async () => {
+    document.getElementById('appScreen').classList.remove('hidden');
+    currentPhotos = [{ id: 'failed-photo', original_path: 'couple/original.jpg', cartoon_path: null, processing_status: 'failed', created_at: '2026-03-01T10:00:00Z' }];
+    sb.storage.from = () => ({
+      createSignedUrls: async paths => ({ data: paths.map(path => ({ path, signedUrl: 'data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=' })), error: null })
+    });
+    await switchTab('real');
+  });
+  await expect(page.locator('.retry-style')).toContainText('Повторить стилизацию');
+});
