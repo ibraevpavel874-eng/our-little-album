@@ -452,21 +452,54 @@ async function copyInvite() {
 }
 
 async function loadSettings() {
-  const { data } = await sb.from('app_settings').select('*').eq('couple_id', currentCouple.id).limit(1);
+  const { data, error } = await sb.from('app_settings').select('*').eq('couple_id', currentCouple.id).limit(1);
+  if (error) {
+    musicFileStatus.textContent = 'Не удалось загрузить настройки: ' + error.message;
+    updateMusicPlayer();
+    return;
+  }
   const s = data && data[0];
   if (s) {
-    setTheme(s.theme || 'peach', false);
-    volumeSlider.value = s.volume ?? 70;
+    await setTheme(s.theme || 'warm', false);
+    volumeSlider.value = Math.max(0, Math.min(100, Number(s.volume ?? 70)));
     volLabel.textContent = volumeSlider.value;
-    if (s.music_style) { musicStyle = s.music_style; document.getElementById('musicStyle').value = s.music_style; }
-    if (s.music_url) {
-      musicUrl = s.music_url;
-      document.getElementById('musicUrl').value = musicUrl.startsWith('storage://') ? '' : musicUrl;
-      musicFileStatus.textContent = musicUrl.startsWith('storage://') ? 'Ваш MP3 загружен в закрытое хранилище.' : '';
+    if (['piano','box','ambient'].includes(s.music_style)) {
+      musicStyle = s.music_style;
+      document.getElementById('musicStyle').value = s.music_style;
+    }
+    if (typeof s.music_url === 'string' && s.music_url) {
+      if (s.music_url.startsWith('storage://')) {
+        musicUrl = s.music_url;
+        document.getElementById('musicUrl').value = '';
+        musicFileStatus.textContent = 'Ваш MP3 хранится в закрытом хранилище.';
+      } else {
+        try {
+          const parsed = new URL(s.music_url);
+          if (parsed.protocol === 'https:') {
+            musicUrl = s.music_url;
+            document.getElementById('musicUrl').value = musicUrl;
+            musicFileStatus.textContent = 'Внешняя ссылка. Её сервер может получать запросы при воспроизведении.';
+          } else {
+            musicUrl = '';
+            musicFileStatus.textContent = 'Старая ссылка не использует HTTPS и не будет воспроизводиться. Добавьте защищённую ссылку или MP3.';
+          }
+        } catch (_) {
+          musicUrl = '';
+          musicFileStatus.textContent = 'Сохранённая музыкальная ссылка имеет неверный формат.';
+        }
+      }
+    } else {
+      musicUrl = '';
+      document.getElementById('musicUrl').value = '';
+      musicFileStatus.textContent = '';
     }
   } else {
-    await sb.from('app_settings').insert({ couple_id: currentCouple.id, theme: 'warm', music_enabled: false, volume: 70, music_style: 'piano' });
+    const { error: insertError } = await sb.from('app_settings').insert({
+      couple_id: currentCouple.id, theme: 'warm', music_enabled: false, volume: 70, music_style: 'piano'
+    });
+    if (insertError) musicFileStatus.textContent = 'Не удалось создать настройки: ' + insertError.message;
   }
+  updateMusicPlayer();
 }
 async function runSupabaseCheck() {
   const button = document.getElementById('supabaseCheckButton');
