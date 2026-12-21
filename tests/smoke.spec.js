@@ -42,18 +42,7 @@ test('all five themes can be selected', async ({ page }) => {
   }
 });
 
-test('cartoon album shows a proper empty state when no stylized photos exist', async ({ page }) => {
-  await page.goto('/');
-  await page.evaluate(async () => {
-    document.getElementById('appScreen').classList.remove('hidden');
-    currentPhotos = [];
-    switchTab('cartoon');
-    await renderGallery();
-  });
-  await expect(page.locator('#tabCartoon')).toHaveClass(/active/);
-  await expect(page.locator('#emptyMsg')).toBeVisible();
-  await expect(page.locator('#emptyMsg')).toContainText('стилизованных фотографий');
-});
+
 
 test('mobile layout does not overflow horizontally', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 800 });
@@ -102,146 +91,13 @@ test('photo history is sorted oldest first', async ({ page }) => {
 });
 
 
-test('upload keeps the original and stores a separate AnimeGANv2 result', async ({ page }) => {
-  const uploaded = [];
-  const updated = [];
-  await page.route('https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/ort.min.js', route =>
-    route.fulfill({
-      status: 200,
-      contentType: 'application/javascript',
-      body: `window.ort = {
-        env: { wasm: {} },
-        Tensor: class Tensor { constructor(type, data, dims) { this.type = type; this.data = data; this.dims = dims; } },
-        InferenceSession: { create: async () => ({
-          inputNames: ['input.1'],
-          outputNames: ['940'],
-          run: async () => ({ '940': { data: new Float32Array(512 * 512 * 3) } })
-        }) }
-      };`
-    })
-  );
-  await page.route('https://cdn.jsdelivr.net/gh/josephrocca/anime-gan-v2-web@c46f6b02f5e4c3941fae5aca4473a1b58e807f90/anime-gan-v2.onnx', route =>
-    route.fulfill({ status: 200, body: Buffer.from('mock-model') })
-  );
-  await page.goto('/');
-  await page.evaluate(() => {
-    document.getElementById('appScreen').classList.remove('hidden');
-    currentCouple = { id: 'couple-test' };
-    currentUser = { id: 'user-test' };
-    let savedPhoto = null;
-    window.__uploaded = [];
-    window.__updated = [];
-    sb.storage.from = () => ({
-      upload: async path => { window.__uploaded.push(path); return { error: null }; },
-      remove: async () => ({ error: null }),
-      createSignedUrls: async paths => ({ data: paths.map(path => ({ path, signedUrl: 'data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=' })), error: null })
-    });
-    sb.from = () => ({
-      insert: payload => {
-        savedPhoto = { id: 'photo-test', ...payload };
-        return { select: () => ({ single: async () => ({ data: savedPhoto, error: null }) }) };
-      },
-      update: patch => ({
-        eq: async () => {
-          window.__updated.push(patch);
-          savedPhoto = { ...savedPhoto, ...patch };
-          return { error: null };
-        }
-      }),
-      select: () => ({
-        eq: () => ({
-          order: async () => ({ data: savedPhoto ? [savedPhoto] : [], error: null })
-        })
-      })
-    });
-  });
-  await page.evaluate(async () => {
-    const canvas = document.createElement('canvas');
-    canvas.width = 64;
-    canvas.height = 64;
-    const context = canvas.getContext('2d');
-    context.fillStyle = '#d7a58d';
-    context.fillRect(0, 0, 64, 64);
-    const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
-    const input = document.querySelector('#appScreen .upload-btn input[type=file]');
-    const transfer = new DataTransfer();
-    transfer.items.add(new File([blob], 'tiny.png', { type: 'image/png' }));
-    input.files = transfer.files;
-    input.dispatchEvent(new Event('change', { bubbles: true }));
-  });
-  await expect(page.locator('#uploadMsg')).toContainText('аниме-версии созданы', { timeout: 30000 });
-  const result = await page.evaluate(() => ({ photos: currentPhotos, status: uploadMsg.textContent, uploaded: window.__uploaded, updated: window.__updated }));
-  expect(result.uploaded).toHaveLength(2);
-  expect(result.uploaded[0]).toContain('/orig_');
-  expect(result.uploaded[1]).toContain('/anime_photo-test.jpg');
-  expect(result.updated).toContainEqual({ cartoon_path: 'couple-test/anime_photo-test.jpg', cartoon_style: 'animeganv2', processing_status: 'done' });
-  expect(result.photos[0].original_path).toContain('/orig_');
-  expect(result.photos[0].cartoon_path).toContain('/anime_photo-test.jpg');
-});
 
 
-test('real AnimeGANv2 ONNX model loads and runs in browser WASM', async ({ page }) => {
-  test.setTimeout(120000);
-  await page.goto('/');
-  const result = await page.evaluate(async () => {
-    const ort = await loadAnimeRuntime();
-    const session = await getAnimeSession();
-    const plane = 512 * 512;
-    const input = new Float32Array(plane * 3);
-    const feeds = {};
-    feeds[session.inputNames[0]] = new ort.Tensor('float32', input, [1, 3, 512, 512]);
-    const output = await session.run(feeds);
-    const values = output[session.outputNames[0]]?.data;
-    return {
-      inputName: session.inputNames[0],
-      outputName: session.outputNames[0],
-      outputLength: values?.length || 0,
-      finite: Boolean(values && values.length && Number.isFinite(values[0]))
-    };
-  });
-  expect(result.inputName).toBe('input.1');
-  expect(result.outputLength).toBe(512 * 512 * 3);
-  expect(result.finite).toBe(true);
-});
 
 
-test('all additional AnimeGANv2 styles load and run in browser WASM', async ({ page }) => {
-  test.setTimeout(180000);
-  await page.goto('/');
-  const results = await page.evaluate(async () => {
-    const ort = await loadAnimeRuntime();
-    const plane = 512 * 512;
-    const input = new Float32Array(plane * 3);
-    const output = [];
-    for (const style of ['hayao', 'shinkai', 'paprika']) {
-      const session = await getAnimeSession(style);
-      const feeds = {};
-      feeds[session.inputNames[0]] = new ort.Tensor('float32', input, [1, 512, 512, 3]);
-      const result = await session.run(feeds);
-      const values = result[session.outputNames[0]]?.data;
-      output.push({
-        style,
-        outputLength: values?.length || 0,
-        finite: Boolean(values && values.length && Number.isFinite(values[0]))
-      });
-    }
-    return output;
-  });
-  expect(results.map(item => item.style)).toEqual(['hayao', 'shinkai', 'paprika']);
-  for (const result of results) {
-    expect(result.outputLength).toBe(512 * 512 * 3);
-    expect(result.finite).toBe(true);
-  }
-});
 
-test('AI style selection persists after reload', async ({ page }) => {
-  await page.goto('/');
-  await page.evaluate(() => document.getElementById('appScreen').classList.remove('hidden'));
-  await page.locator('#animeStyle').selectOption('shinkai');
-  await page.reload();
-  await expect(page.locator('#animeStyle')).toHaveValue('shinkai');
-  await expect(page.locator('#animeStyleInfo')).toContainText('Романтичное яркое аниме');
-});
+
+
 
 test('postcard creator renders a photo and exports a designed canvas', async ({ page }) => {
   await page.goto('/');
@@ -329,18 +185,6 @@ test('time capsule message stays closed in the interface until its date', async 
 });
 
 
-test('photos with failed processing show a retry action', async ({ page }) => {
-  await page.goto('/');
-  await page.evaluate(async () => {
-    document.getElementById('appScreen').classList.remove('hidden');
-    currentPhotos = [{ id: 'failed-photo', original_path: 'couple/original.jpg', cartoon_path: null, processing_status: 'failed', created_at: '2026-03-01T10:00:00Z' }];
-    sb.storage.from = () => ({
-      createSignedUrls: async paths => ({ data: paths.map(path => ({ path, signedUrl: 'data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=' })), error: null })
-    });
-    await switchTab('real');
-  });
-  await expect(page.locator('.retry-style')).toContainText('Повторить стилизацию');
-});
 
 
 test('personal MP3 uploads into private couple storage and updates settings', async ({ page }) => {
@@ -378,85 +222,11 @@ test('personal MP3 uploads into private couple storage and updates settings', as
   expect(result.status).toContain('our-song.mp3');
 });
 
-test('all four AI styles complete the full photo-to-JPEG pipeline', async ({ page }) => {
-  test.setTimeout(240000);
-  await page.goto('/');
-  const results = await page.evaluate(async () => {
-    const canvas = document.createElement('canvas');
-    canvas.width = 96;
-    canvas.height = 72;
-    const context = canvas.getContext('2d');
-    const gradient = context.createLinearGradient(0, 0, 96, 72);
-    gradient.addColorStop(0, '#d7a58d');
-    gradient.addColorStop(1, '#456b83');
-    context.fillStyle = gradient;
-    context.fillRect(0, 0, 96, 72);
-    context.fillStyle = '#f2d6c2';
-    context.beginPath();
-    context.arc(48, 36, 18, 0, Math.PI * 2);
-    context.fill();
-    const source = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
-    const file = new File([source], 'test-photo.png', { type: 'image/png' });
-    const output = [];
-    for (const style of ['portrait', 'hayao', 'shinkai', 'paprika']) {
-      const blob = await createAnimeBlob(file, style);
-      output.push({
-        style,
-        type: blob.type,
-        size: blob.size,
-        width: await (async () => { const bitmap = await createImageBitmap(blob); const width = bitmap.width; bitmap.close?.(); return width; })()
-      });
-    }
-    return output;
-  });
-  expect(results.map(item => item.style)).toEqual(['portrait', 'hayao', 'shinkai', 'paprika']);
-  for (const result of results) {
-    expect(result.type).toBe('image/jpeg');
-    expect(result.size).toBeGreaterThan(1000);
-    expect(result.width).toBeGreaterThan(0);
-  }
-});
 
-test('AI runtime can recover after a temporary CDN failure', async ({ page }) => {
-  let attempts = 0;
-  await page.route('https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/ort.min.js', async route => {
-    attempts++;
-    if (attempts === 1) return route.abort();
-    return route.fulfill({
-      status: 200,
-      contentType: 'application/javascript',
-      body: 'window.ort = { env: { wasm: {} } };'
-    });
-  });
-  await page.goto('/');
-  const recovered = await page.evaluate(async () => {
-    try { await loadAnimeRuntime(); } catch (_) {}
-    const runtime = await loadAnimeRuntime();
-    return Boolean(runtime && window.ort);
-  });
-  expect(recovered).toBe(true);
-  expect(attempts).toBe(2);
-});
 
-test('a photo left pending by a closed tab can resume styling', async ({ page }) => {
-  await page.goto('/');
-  await page.evaluate(async () => {
-    document.getElementById('appScreen').classList.remove('hidden');
-    currentPhotos = [{
-      id: 'pending-photo',
-      original_path: 'couple/pending.jpg',
-      cartoon_path: null,
-      cartoon_style: 'animeganv2',
-      processing_status: 'pending',
-      created_at: '2026-03-01T10:00:00Z'
-    }];
-    sb.storage.from = () => ({
-      createSignedUrls: async paths => ({ data: paths.map(path => ({ path, signedUrl: 'data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=' })), error: null })
-    });
-    await switchTab('real');
-  });
-  await expect(page.locator('.retry-style')).toContainText('Продолжить стилизацию');
-});
+
+
+
 
 test('photo row deletion failure does not remove original files', async ({ page }) => {
   await page.goto('/');
@@ -543,25 +313,6 @@ test('failed MP3 settings save keeps the previous track and removes the new uplo
   expect(result.status.toLowerCase()).toContain('старый трек оставлен');
 });
 
-test('in-progress photo styling displays a non-clickable progress state', async ({ page }) => {
-  await page.goto('/');
-  await page.evaluate(async () => {
-    document.getElementById('appScreen').classList.remove('hidden');
-    currentPhotos = [{
-      id: 'working-photo',
-      original_path: 'couple/working.jpg',
-      cartoon_path: null,
-      processing_status: 'pending'
-    }];
-    retryingPhotoIds.add('working-photo');
-    sb.storage.from = () => ({
-      createSignedUrls: async paths => ({ data: paths.map(path => ({ path, signedUrl: 'data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=' })), error: null })
-    });
-    await switchTab('real');
-  });
-  await expect(page.locator('.photo-processing-status')).toContainText('Создаём стилизацию');
-  await expect(page.locator('.retry-style')).toHaveCount(0);
-});
 
 
 test('Supabase connection check verifies access and removes its temporary storage file', async ({ page }) => {
@@ -685,3 +436,62 @@ test('retrying a failed memories download restores old records before saving', a
   expect(saved.notes.some(item => item.title === 'Новая запись')).toBe(true);
 });
 
+test('photo album has no stylization or chibi interface', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('#tabCartoon')).toHaveCount(0);
+  await expect(page.locator('#animeStyle')).toHaveCount(0);
+  const result = await page.evaluate(() => ({
+    runtime: typeof window.loadAnimeRuntime,
+    scripts: [...document.scripts].map(script => script.src).filter(Boolean)
+  }));
+  expect(result.runtime).toBe('undefined');
+  expect(result.scripts.filter(url => /onnxruntime|animegan/i.test(url))).toHaveLength(0);
+  await page.evaluate(() => switchTab('cartoon'));
+  await expect(page.locator('#tabReal')).toHaveClass(/active/);
+});
+
+test('photo upload stores one original and does not start image processing', async ({ page }) => {
+  await page.goto('/');
+  await page.evaluate(() => {
+    document.getElementById('appScreen').classList.remove('hidden');
+    currentCouple = { id: 'couple-test' };
+    currentUser = { id: 'user-test' };
+    window.__photoUploads = [];
+    window.__photoRows = [];
+    sb.storage.from = () => ({
+      upload: async (path, blob, options) => {
+        window.__photoUploads.push({ path, type: blob.type, options });
+        return { error: null };
+      },
+      remove: async () => ({ error: null }),
+      createSignedUrls: async paths => ({
+        data: paths.map(path => ({ path, signedUrl: 'data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=' })),
+        error: null
+      })
+    });
+    sb.from = () => ({
+      insert: async payload => { window.__photoRows.push(payload); return { error: null }; },
+      select: () => ({ eq: () => ({ order: async () => ({ data: window.__photoRows.map((row, index) => ({ id: 'photo-'+index, ...row, created_at: '2026-01-01T10:00:00Z' })), error: null }) }) })
+    });
+  });
+  await page.evaluate(async () => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 32;
+    canvas.height = 32;
+    canvas.getContext('2d').fillRect(0, 0, 32, 32);
+    const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+    const input = document.querySelector('#appScreen .upload-btn input[type=file]');
+    const transfer = new DataTransfer();
+    transfer.items.add(new File([blob], 'memory.png', { type: 'image/png' }));
+    input.files = transfer.files;
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  await expect(page.locator('#uploadMsg')).toContainText('Добавлено фотографий: 1');
+  const result = await page.evaluate(() => ({ uploads: window.__photoUploads, rows: window.__photoRows }));
+  expect(result.uploads).toHaveLength(1);
+  expect(result.uploads[0].path).toContain('couple-test/orig_');
+  expect(result.uploads[0].type).toBe('image/jpeg');
+  expect(result.rows).toHaveLength(1);
+  expect(result.rows[0].original_path).toBe(result.uploads[0].path);
+  expect(result.rows[0].cartoon_path).toBeUndefined();
+});
