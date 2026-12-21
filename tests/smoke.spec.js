@@ -64,3 +64,38 @@ test('mobile layout does not overflow horizontally', async ({ page }) => {
   }));
   expect(dimensions.content).toBeLessThanOrEqual(dimensions.viewport);
 });
+
+
+test('favorites can be added and appear in their own album', async ({ page }) => {
+  await page.goto('/');
+  await page.evaluate(async () => {
+    document.getElementById('appScreen').classList.remove('hidden');
+    currentPhotos = [{ id: 'photo-1', original_path: 'couple/photo-1.jpg', cartoon_path: null, created_at: '2026-01-02T10:00:00Z' }];
+    sb.storage.from = () => ({
+      createSignedUrls: async paths => ({ data: paths.map(path => ({ path, signedUrl: 'data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=' })), error: null })
+    });
+    await switchTab('real');
+  });
+  await page.locator('.favorite').click();
+  await expect(page.locator('.favorite')).toContainText('★');
+  await page.evaluate(() => switchTab('favorites'));
+  await expect(page.locator('.card')).toHaveCount(1);
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('pk_favorite_photos')))).toContain('photo-1');
+});
+
+test('photo history is sorted oldest first', async ({ page }) => {
+  await page.goto('/');
+  const dates = await page.evaluate(async () => {
+    document.getElementById('appScreen').classList.remove('hidden');
+    currentPhotos = [
+      { id: 'newer', original_path: 'couple/newer.jpg', created_at: '2026-06-02T10:00:00Z' },
+      { id: 'older', original_path: 'couple/older.jpg', created_at: '2025-01-03T10:00:00Z' }
+    ];
+    sb.storage.from = () => ({
+      createSignedUrls: async paths => ({ data: paths.map(path => ({ path, signedUrl: 'data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=' })), error: null })
+    });
+    await switchTab('history');
+    return [...document.querySelectorAll('.photo-date')].map(node => node.textContent);
+  });
+  expect(dates).toEqual(['3 января 2025 г.', '2 июня 2026 г.']);
+});
