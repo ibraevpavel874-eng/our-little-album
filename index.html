@@ -215,7 +215,7 @@ button:active{transform:scale(.985)}
           <option value="shinkai">Романтичное яркое аниме</option>
           <option value="paprika">Выразительный мультфильм</option>
         </select>
-        <div id="animeStyleInfo" style="font-size:11px;color:var(--muted);margin-top:-3px">Стиль применяется к новым фотографиям. Оригиналы остаются без изменений.</div>
+        <div id="animeStyleInfo" style="font-size:11px;color:var(--muted);margin-top:-3px">Обработка выполняется прямо в браузере. Фото не отправляется стороннему сервису стилизации, а оригинал сохраняется отдельно.</div>
       </div>
       <div class="settings-item">
         <label>Добавить фото</label>
@@ -935,6 +935,9 @@ function loadAnimeRuntime() {
       script.onload = () => window.ort ? resolve(window.ort) : reject(new Error('Библиотека обработки не загрузилась'));
       script.onerror = () => reject(new Error('Не удалось загрузить библиотеку обработки'));
       document.head.appendChild(script);
+    }).catch(error => {
+      animeScriptPromise = null;
+      throw error;
     });
   }
   return animeScriptPromise;
