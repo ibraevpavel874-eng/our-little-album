@@ -99,3 +99,70 @@ test('photo history is sorted oldest first', async ({ page }) => {
   });
   expect(dates).toEqual(['3 января 2025 г.', '2 июня 2026 г.']);
 });
+
+
+test('upload keeps the original and stores a separate AnimeGANv2 result', async ({ page }) => {
+  const uploaded = [];
+  const updated = [];
+  await page.route('https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/ort.min.js', route =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/javascript',
+      body: `window.ort = {
+        env: { wasm: {} },
+        Tensor: class Tensor { constructor(type, data, dims) { this.type = type; this.data = data; this.dims = dims; } },
+        InferenceSession: { create: async () => ({
+          inputNames: ['input.1'],
+          outputNames: ['940'],
+          run: async () => ({ '940': { data: new Float32Array(512 * 512 * 3) } })
+        }) }
+      };`
+    })
+  );
+  await page.route('https://cdn.jsdelivr.net/gh/josephrocca/anime-gan-v2-web@c46f6b02f5e4c3941fae5aca4473a1b58e807f90/anime-gan-v2.onnx', route =>
+    route.fulfill({ status: 200, body: Buffer.from('mock-model') })
+  );
+  await page.goto('/');
+  await page.evaluate(() => {
+    document.getElementById('appScreen').classList.remove('hidden');
+    currentCouple = { id: 'couple-test' };
+    currentUser = { id: 'user-test' };
+    let savedPhoto = null;
+    sb.storage.from = () => ({
+      upload: async path => { uploaded.push(path); return { error: null }; },
+      remove: async () => ({ error: null }),
+      createSignedUrls: async paths => ({ data: paths.map(path => ({ path, signedUrl: 'data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=' })), error: null })
+    });
+    sb.from = () => ({
+      insert: payload => {
+        savedPhoto = { id: 'photo-test', ...payload };
+        return { select: () => ({ single: async () => ({ data: savedPhoto, error: null }) }) };
+      },
+      update: patch => ({
+        eq: async () => {
+          updated.push(patch);
+          savedPhoto = { ...savedPhoto, ...patch };
+          return { error: null };
+        }
+      }),
+      select: () => ({
+        eq: () => ({
+          order: async () => ({ data: savedPhoto ? [savedPhoto] : [], error: null })
+        })
+      })
+    });
+  });
+  await page.locator('#appScreen input[type=file]').setInputFiles({
+    name: 'tiny.png',
+    mimeType: 'image/png',
+    buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/lS8AAAAASUVORK5CYII=', 'base64')
+  });
+  await expect(page.locator('#uploadMsg')).toContainText('аниме-версии созданы', { timeout: 30000 });
+  const result = await page.evaluate(() => ({ photos: currentPhotos, status: uploadMsg.textContent }));
+  expect(uploaded).toHaveLength(2);
+  expect(uploaded[0]).toContain('/orig_');
+  expect(uploaded[1]).toContain('/anime_photo-test.jpg');
+  expect(updated).toContainEqual({ cartoon_path: 'couple-test/anime_photo-test.jpg', cartoon_style: 'animeganv2', processing_status: 'done' });
+  expect(result.photos[0].original_path).toContain('/orig_');
+  expect(result.photos[0].cartoon_path).toContain('/anime_photo-test.jpg');
+});
