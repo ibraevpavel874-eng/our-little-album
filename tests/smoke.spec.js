@@ -723,3 +723,29 @@ test('yearly special dates calculate the next occurrence when this year has pass
   expect(result.title).toBe('Наш день');
   expect(result.meta).toContain('каждый год');
 });
+
+test('saving a new timeline entry preserves unknown fields in older shared data', async ({ page }) => {
+  await page.goto('/');
+  await page.evaluate(async () => {
+    currentCouple = { id: 'couple-test' };
+    window.__preservedFile = null;
+    const existing = {
+      notes: [], capsules: [], specialDates: [],
+      legacyFeature: { keep: true, label: 'old data' }
+    };
+    sb.storage.from = () => ({
+      download: async () => ({ data: new Blob([JSON.stringify(existing)], { type:'application/json' }), error: null }),
+      upload: async (path, blob) => { window.__preservedFile = await blob.text(); return { error: null }; }
+    });
+    await loadCoupleExtras();
+    openExtras('timeline');
+  });
+  await page.locator('#extraTitle').fill('Новая глава');
+  await page.locator('#extraText').fill('Текст события');
+  await page.locator('#extraDate').fill('2025-03-15');
+  await page.locator('#extraSaveButton').click();
+  await expect(page.locator('#extrasMessage')).toContainText('Сохранено в общем альбоме');
+  const saved = await page.evaluate(() => JSON.parse(window.__preservedFile));
+  expect(saved.legacyFeature).toEqual({ keep: true, label: 'old data' });
+  expect(saved.timeline[0].title).toBe('Новая глава');
+});
