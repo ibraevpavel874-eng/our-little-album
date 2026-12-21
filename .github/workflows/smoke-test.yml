@@ -9,6 +9,10 @@ on:
       - backup-before-ai
   workflow_dispatch:
 
+concurrency:
+  group: pk-smoke-tests-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
