@@ -205,6 +205,43 @@ test('real AnimeGANv2 ONNX model loads and runs in browser WASM', async ({ page 
 });
 
 
+test('all additional AnimeGANv2 styles load and run in browser WASM', async ({ page }) => {
+  test.setTimeout(180000);
+  await page.goto('/');
+  const results = await page.evaluate(async () => {
+    const ort = await loadAnimeRuntime();
+    const plane = 512 * 512;
+    const input = new Float32Array(plane * 3);
+    const output = [];
+    for (const style of ['hayao', 'shinkai', 'paprika']) {
+      const session = await getAnimeSession(style);
+      const feeds = {};
+      feeds[session.inputNames[0]] = new ort.Tensor('float32', input, [1, 3, 512, 512]);
+      const result = await session.run(feeds);
+      const values = result[session.outputNames[0]]?.data;
+      output.push({
+        style,
+        outputLength: values?.length || 0,
+        finite: Boolean(values && values.length && Number.isFinite(values[0]))
+      });
+    }
+    return output;
+  });
+  expect(results.map(item => item.style)).toEqual(['hayao', 'shinkai', 'paprika']);
+  for (const result of results) {
+    expect(result.outputLength).toBe(512 * 512 * 3);
+    expect(result.finite).toBe(true);
+  }
+});
+
+test('AI style selection persists after reload', async ({ page }) => {
+  await page.goto('/');
+  await page.locator('#animeStyle').selectOption('shinkai');
+  await page.reload();
+  await expect(page.locator('#animeStyle')).toHaveValue('shinkai');
+  await expect(page.locator('#animeStyleInfo')).toContainText('Романтичное яркое аниме');
+});
+
 test('shared notes save to the private couple storage file', async ({ page }) => {
   await page.goto('/');
   await page.evaluate(async () => {
