@@ -52,6 +52,11 @@ body[data-theme="sage"]{--bg:#edf0e9;--panel:#f7f9f3;--text:#29312b;--muted:#7d8
 body[data-theme="lavender"]{--bg:#f0eef5;--panel:#f8f6fb;--text:#302d3b;--muted:#858096;--accent:#82749b;--accent-soft:#ded7eb;--border:#e2deec}
 body{font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;letter-spacing:.005em}
 .center-wrap{max-width:440px;margin:7vh auto;padding:34px;background:var(--panel);border-radius:26px;border:1px solid var(--border);box-shadow:0 22px 65px rgba(48,39,29,.07)}
+.auth-kicker{font-size:9px;letter-spacing:.2em;color:var(--accent);font-weight:700;margin-bottom:12px}
+#authScreen h1{font-size:clamp(30px,7vw,39px);line-height:1.08;margin-bottom:10px}
+.auth-intro{color:var(--muted);font-size:13px;line-height:1.6;margin:0}
+.auth-divider{height:1px;background:var(--border);margin:22px 0}
+.music-link-note{font-size:10px;line-height:1.5;color:var(--muted);margin:-2px 0 9px}
 h1,h2,h3{font-family:Georgia,"Times New Roman",serif;font-weight:500;letter-spacing:-.025em}
 header{max-width:1240px;padding:24px 28px 20px;align-items:center}
 .brand{font-family:Georgia,"Times New Roman",serif;font-size:23px;font-weight:600;letter-spacing:.01em}
@@ -146,8 +151,10 @@ button:disabled{opacity:.55;cursor:not-allowed;transform:none}
 <body data-theme="peach">
 
 <div id="authScreen" class="center-wrap">
-  <h1>Our Little Album ♡</h1>
-  <p style="color:var(--muted);margin-top:-8px">Тёплое место только для вас двоих</p>
+  <div class="auth-kicker">PK · PRIVATE COLLECTION</div>
+  <h1>Our Little Album</h1>
+  <p class="auth-intro">Ваша общая история, собранная из маленьких моментов.</p>
+  <div class="auth-divider"></div>
   <input id="authEmail" type="email" placeholder="Email">
   <input id="authPass" type="password" placeholder="Пароль (минимум 6 символов)">
   <div class="row">
@@ -158,6 +165,7 @@ button:disabled{opacity:.55;cursor:not-allowed;transform:none}
 </div>
 
 <div id="coupleScreen" class="center-wrap hidden">
+  <div class="auth-kicker">PK · YOUR PRIVATE SPACE</div>
   <h2>Ваша пара</h2>
   <p style="color:var(--muted)">Создайте пару и отправьте код девушке, либо введите её код.</p>
   <input id="coupleName" placeholder="Название (например, Наша история)">
@@ -220,6 +228,7 @@ button:disabled{opacity:.55;cursor:not-allowed;transform:none}
           <option value="ambient">Ночной эмбиент</option>
         </select>
         <input id="musicUrl" type="url" inputmode="url" placeholder="HTTPS-ссылка на MP3 (необязательно)" aria-label="Внешняя HTTPS-ссылка на MP3" onchange="saveMusicUrl(this.value)">
+        <div class="music-link-note">Внешняя ссылка обращается к чужому серверу. Для большей приватности лучше загрузить MP3 в закрытое хранилище ниже.</div>
         <div id="musicFileStatus" style="font-size:11px;color:var(--muted);margin:2px 0 8px"></div>
         <label style="display:block;font-size:12px;color:var(--muted);margin:4px 0">Или загрузите свой MP3</label>
         <input id="musicFile" type="file" accept=".mp3,audio/mpeg" onchange="handleMusicUpload(event)">
