@@ -1,0 +1,41 @@
+name: PK album smoke tests
+
+on:
+  push:
+    branches:
+      - backup-before-ai
+  pull_request:
+    branches:
+      - backup-before-ai
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  browser-smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Install browser test tools
+        run: |
+          npm install --no-save @playwright/test
+          npx playwright install --with-deps chromium
+      - name: Check inline JavaScript syntax
+        run: |
+          node - <<'NODE'
+          const fs = require('fs');
+          const html = fs.readFileSync('index.html', 'utf8');
+          const scripts = [...html.matchAll(/<script\\b[^>]*>([\\s\\S]*?)<\\/script>/gi)]
+            .map(match => match[1]).filter(script => script.trim());
+          if (!scripts.length) throw new Error('No inline JavaScript found');
+          fs.writeFileSync('/tmp/pk-inline.js', scripts.join('\\n'));
+          NODE
+          node --check /tmp/pk-inline.js
+      - name: Run browser smoke tests
+        run: npx playwright test
