@@ -107,6 +107,19 @@ button:active{transform:scale(.985)}
 @media(max-width:600px){.extras-modal{padding:10px}.extras-card{padding:22px 17px;border-radius:18px;max-height:94vh}}
 @media(max-width:780px){.moment-tools{align-items:flex-start;flex-direction:column}.tabs{width:100%}.tab-btn{flex:1;padding:8px 10px}}
 .settings-item{padding:13px 0;border-bottom:1px solid var(--border)}
+.music-player{padding:13px;border:1px solid var(--border);border-radius:15px;background:var(--bg);margin:2px 0 12px}
+.music-player-top{display:flex;align-items:center;gap:10px;margin-bottom:12px}
+.music-indicator{width:9px;height:9px;flex:0 0 9px;border-radius:50%;background:var(--muted);box-shadow:0 0 0 4px var(--accent-soft)}
+.music-player.is-playing .music-indicator{background:var(--accent);box-shadow:0 0 0 4px var(--accent-soft),0 0 14px var(--accent)}
+.music-track-copy{min-width:0;display:grid;gap:3px}
+.music-track-copy strong{font:500 13px Georgia,serif;color:var(--text);overflow-wrap:anywhere}
+.music-track-copy small{font-size:10px;color:var(--muted)}
+.music-toggle{width:100%;margin:0 0 8px;padding:10px 14px;border-radius:10px;background:var(--accent);color:white}
+.music-progress-row{display:flex;align-items:center;gap:10px}
+.music-progress-row input{margin:0;min-width:0;padding:0;accent-color:var(--accent)}
+.music-progress-row span{min-width:34px;text-align:right;font-size:10px;color:var(--muted);font-variant-numeric:tabular-nums}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+button:disabled{opacity:.55;cursor:not-allowed;transform:none}
 .settings-item:last-child{border-bottom:0}
 .invite-box{font-family:Georgia,serif;color:var(--accent);background:var(--bg);border-color:var(--border)}
 .upload-btn{border-radius:12px}
@@ -179,16 +192,26 @@ button:active{transform:scale(.985)}
       </div>
       <div class="settings-item">
         <label>Музыка</label>
-        <button id="musicToggle" class="secondary" style="margin-bottom:8px" onclick="toggleMusic()">Включить</button>
-        <select id="musicStyle" onchange="changeMusicStyle(this.value)" style="margin-bottom:8px">
+        <div class="music-player">
+          <div class="music-player-top">
+            <span class="music-indicator" aria-hidden="true"></span>
+            <div class="music-track-copy"><strong id="musicTrackLabel">Тихий фон для ваших воспоминаний</strong><small id="musicTrackState">Музыка выключена</small></div>
+          </div>
+          <button id="musicToggle" class="music-toggle" type="button" onclick="toggleMusic()">Включить музыку</button>
+          <div class="music-progress-row">
+            <input id="musicProgress" type="range" min="0" max="100" step="0.1" value="0" aria-label="Позиция воспроизведения" oninput="seekMusic(this.value)" disabled>
+            <span id="musicTime">0:00</span>
+          </div>
+        </div>
+        <select id="musicStyle" aria-label="Встроенная музыка" onchange="changeMusicStyle(this.value)" style="margin-bottom:8px">
           <option value="piano">Тёплое пианино</option>
           <option value="box">Мягкая шкатулка</option>
           <option value="ambient">Ночной эмбиент</option>
         </select>
-        <input id="musicUrl" type="url" placeholder="Ссылка на MP3 (необяз.)" onchange="saveMusicUrl(this.value)">
+        <input id="musicUrl" type="url" inputmode="url" placeholder="HTTPS-ссылка на MP3 (необязательно)" aria-label="Внешняя HTTPS-ссылка на MP3" onchange="saveMusicUrl(this.value)">
         <div id="musicFileStatus" style="font-size:11px;color:var(--muted);margin:2px 0 8px"></div>
         <label style="display:block;font-size:12px;color:var(--muted);margin:4px 0">Или загрузите свой MP3</label>
-        <input id="musicFile" type="file" accept="audio/mpeg,audio/mp3,.mp3" onchange="handleMusicUpload(event)">
+        <input id="musicFile" type="file" accept=".mp3,audio/mpeg" onchange="handleMusicUpload(event)">
       </div>
       <div class="settings-item">
         <label>Громкость: <span id="volLabel">70</span>%</label>
@@ -199,6 +222,7 @@ button:active{transform:scale(.985)}
         <button class="secondary" type="button" onclick="openExtras('notes')">Наши послания</button>
         <button class="secondary" type="button" onclick="openExtras('capsules')">Капсула времени</button>
         <button class="secondary" type="button" onclick="openExtras('specialDates')">Особые даты</button>
+        <button class="secondary" type="button" onclick="openExtras('timeline')">Наша история</button>
       </div>
       <div class="settings-item">
         <label>Код для девушки</label>
@@ -279,7 +303,7 @@ button:active{transform:scale(.985)}
 <div id="lightbox" class="lightbox hidden" onclick="closeLightbox()">
   <img id="lightboxImg" src="" alt="">
 </div>
-<audio id="customAudio" loop crossorigin="anonymous"></audio>
+<audio id="customAudio" loop preload="metadata"></audio>
 
 <script>
 const SUPABASE_URL = "https://hqaegunwygeuptmcelvs.supabase.co";
@@ -287,7 +311,7 @@ const SUPABASE_ANON_KEY = "sb_publishable_bPzJTfSB6gndYrYO5GJdug_eQP0znHq";
 const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
 let currentUser = null, currentCouple = null, currentPhotos = [], currentTab = 'real';
-let coupleExtras = { notes: [], capsules: [], specialDates: [] };
+let coupleExtras = { notes: [], capsules: [], specialDates: [], timeline: [], favorites: [] };
 let activeExtraType = 'notes';
 let extrasLoadError = '';
 let extrasSaving = false;
@@ -295,6 +319,7 @@ let postcardRenderToken = 0;
 let postcardReady = false;
 let musicCtx = null, masterGain = null, musicTimer = null;
 let musicPlaying = false, musicStyle = 'piano', musicUrl = '', volumeSaveTimer = null;
+let musicSeeking = false;
 
 async function signUp() {
   const email = authEmail.value.trim(), password = authPass.value;
@@ -383,6 +408,7 @@ async function initApp() {
   await loadPhotos();
   try { await loadCoupleExtras(); }
   catch (error) { extrasLoadError = error.message || 'не удалось загрузить данные'; console.warn('PK extras:', error); }
+  await renderGallery();
 }
 
 function updateDaysCounter() {
@@ -600,7 +626,7 @@ async function loadCoupleExtras() {
     const status = String(error.statusCode || error.status || '');
     const message = String(error.message || '').toLowerCase();
     if (status === '404' || error.error === 'not_found' || message.includes('not found') || message.includes('does not exist')) {
-      coupleExtras = { notes: [], capsules: [], specialDates: [] };
+      coupleExtras = { notes: [], capsules: [], specialDates: [], timeline: [], favorites: [] };
       extrasLoadError = '';
       return;
     }
@@ -610,7 +636,9 @@ async function loadCoupleExtras() {
   coupleExtras = {
     notes: Array.isArray(parsed.notes) ? parsed.notes : [],
     capsules: Array.isArray(parsed.capsules) ? parsed.capsules : [],
-    specialDates: Array.isArray(parsed.specialDates) ? parsed.specialDates : []
+    specialDates: Array.isArray(parsed.specialDates) ? parsed.specialDates : [],
+    timeline: Array.isArray(parsed.timeline) ? parsed.timeline : [],
+    favorites: Array.isArray(parsed.favorites) ? parsed.favorites.filter(id => typeof id === 'string') : []
   };
   extrasLoadError = '';
 }
@@ -649,11 +677,12 @@ function getLocalDateInputValue() {
   return date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0') + '-' + String(date.getDate()).padStart(2, '0');
 }
 function openExtras(type) {
-  activeExtraType = ['notes','capsules','specialDates'].includes(type) ? type : 'notes';
+  activeExtraType = ['notes','capsules','specialDates','timeline'].includes(type) ? type : 'notes';
   const config = {
     notes: { title: 'Наши послания', description: 'Маленькие записки, которые остаются только внутри вашего альбома.', text: true, date: false, placeholder: 'Напишите тёплые слова…', button: 'Сохранить послание' },
     capsules: { title: 'Капсула времени', description: 'Оставьте сообщение, которое появится в приложении в выбранную дату.', text: true, date: true, placeholder: 'Что вы хотите сказать в будущем…', button: 'Запечатать капсулу' },
-    specialDates: { title: 'Особые даты', description: 'Сохраните важные дни и следите, сколько осталось до них.', text: false, date: true, placeholder: '', button: 'Добавить дату' }
+    specialDates: { title: 'Особые даты', description: 'Сохраните важные дни и следите, сколько осталось до них.', text: false, date: true, placeholder: '', button: 'Добавить дату' },
+    timeline: { title: 'Наша история', description: 'Соберите важные главы вашей истории: первое свидание, поездки, маленькие победы и большие события.', text: true, date: true, placeholder: 'Почему этот день важен для вас…', button: 'Добавить событие' }
   }[activeExtraType];
   extrasTitle.textContent = config.title;
   extrasDescription.textContent = config.description;
@@ -661,7 +690,7 @@ function openExtras(type) {
   extraText.placeholder = config.placeholder;
   extraDate.classList.toggle('hidden', !config.date);
   extraDate.min = activeExtraType === 'capsules' || activeExtraType === 'specialDates' ? getLocalDateInputValue() : '';
-  extraTitle.placeholder = activeExtraType === 'specialDates' ? 'Название даты' : 'Заголовок';
+  extraTitle.placeholder = activeExtraType === 'specialDates' ? 'Название даты' : activeExtraType === 'timeline' ? 'Название события' : 'Заголовок';
   extraSaveButton.textContent = config.button;
   extraTitle.value = '';
   extraText.value = '';
@@ -690,7 +719,7 @@ function renderExtras() {
   if (!items.length) {
     const empty = document.createElement('p');
     empty.className = 'empty';
-    empty.textContent = activeExtraType === 'notes' ? 'Пока нет посланий.' : activeExtraType === 'capsules' ? 'Пока нет капсул времени.' : 'Пока нет особых дат.';
+    empty.textContent = activeExtraType === 'notes' ? 'Пока нет посланий.' : activeExtraType === 'capsules' ? 'Пока нет капсул времени.' : activeExtraType === 'timeline' ? 'Ваша история начнётся с первого события.' : 'Пока нет особых дат.';
     extrasList.appendChild(empty);
     return;
   }
@@ -717,6 +746,13 @@ function renderExtras() {
       card.appendChild(body);
       const meta = document.createElement('small');
       meta.textContent = isOpen ? 'Открыто: ' + formatPhotoDate(item.date) : 'Откроется: ' + formatPhotoDate(item.date);
+      card.appendChild(meta);
+    } else if (activeExtraType === 'timeline') {
+      const body = document.createElement('p');
+      body.textContent = item.text || '';
+      card.appendChild(body);
+      const meta = document.createElement('small');
+      meta.textContent = 'Глава вашей истории · ' + formatPhotoDate(item.date);
       card.appendChild(meta);
     } else {
       const date = new Date((item.date || '') + 'T00:00:00');
@@ -746,7 +782,7 @@ async function saveExtra() {
   const date = extraDate.value;
   if (!title) { extrasMessage.textContent = 'Добавьте название.'; return; }
   if (activeExtraType !== 'specialDates' && !text) { extrasMessage.textContent = 'Добавьте текст.'; return; }
-  if ((activeExtraType === 'capsules' || activeExtraType === 'specialDates') && !date) { extrasMessage.textContent = 'Выберите дату.'; return; }
+  if ((activeExtraType === 'capsules' || activeExtraType === 'specialDates' || activeExtraType === 'timeline') && !date) { extrasMessage.textContent = 'Выберите дату.'; return; }
   const type = activeExtraType;
   const item = { id: (crypto.randomUUID ? crypto.randomUUID() : String(Date.now())), title, text, date, createdAt: new Date().toISOString() };
   extrasSaving = true;
@@ -789,14 +825,36 @@ async function removeExtra(id) {
 }
 
 function getFavoriteIds() {
-  try { return JSON.parse(localStorage.getItem('pk_favorite_photos') || '[]'); }
-  catch (_) { return []; }
+  let local = [];
+  try {
+    const parsed = JSON.parse(localStorage.getItem('pk_favorite_photos') || '[]');
+    if (Array.isArray(parsed)) local = parsed.filter(id => typeof id === 'string');
+  } catch (_) {}
+  const shared = Array.isArray(coupleExtras.favorites) ? coupleExtras.favorites : [];
+  return [...new Set([...shared, ...local])];
 }
-function setFavorite(id, enabled) {
-  const ids = new Set(getFavoriteIds());
+async function setFavorite(id, enabled) {
+  const previous = getFavoriteIds();
+  const ids = new Set(previous);
   if (enabled) ids.add(id); else ids.delete(id);
-  localStorage.setItem('pk_favorite_photos', JSON.stringify([...ids]));
-  renderGallery();
+  const next = [...ids];
+  localStorage.setItem('pk_favorite_photos', JSON.stringify(next));
+  const previousShared = [...(coupleExtras.favorites || [])];
+  coupleExtras.favorites = next;
+  await renderGallery();
+  if (extrasLoadError) {
+    uploadMsg.textContent = 'Избранное сохранено только на этом устройстве: общие записи пока недоступны.';
+    return;
+  }
+  try {
+    await saveCoupleExtras();
+    uploadMsg.textContent = 'Избранное обновлено для вашего общего альбома.';
+  } catch (error) {
+    coupleExtras.favorites = previousShared;
+    localStorage.setItem('pk_favorite_photos', JSON.stringify(previous));
+    await renderGallery();
+    uploadMsg.textContent = 'Не удалось синхронизировать избранное: ' + (error.message || 'ошибка хранилища');
+  }
 }
 function formatPhotoDate(value) {
   if (!value) return '';
@@ -1143,6 +1201,10 @@ async function deletePhoto(id, orig, cart) {
   localStorage.setItem('pk_favorite_photos', JSON.stringify([...favorites]));
   currentPhotos = currentPhotos.filter(photo => photo.id !== id);
   await renderGallery();
+  coupleExtras.favorites = (coupleExtras.favorites || []).filter(favoriteId => favoriteId !== id);
+  if (!extrasLoadError) {
+    try { await saveCoupleExtras(); } catch (error) { console.warn('PK favorite cleanup:', error); }
+  }
   const paths = [orig, cart].filter(Boolean);
   if (paths.length) {
     const { error: storageError } = await sb.storage.from('our-photos').remove(paths);
@@ -1204,40 +1266,48 @@ function stopMusic() {
   musicPlaying = false; clearTimeout(musicTimer);
   if (masterGain && musicCtx) { masterGain.gain.cancelScheduledValues(musicCtx.currentTime); masterGain.gain.linearRampToValueAtTime(0, musicCtx.currentTime + 0.3); }
   customAudio.pause();
-  musicToggle.textContent = "Включить";
+  musicToggle.textContent = "Включить музыку";
+  updateMusicPlayer();
 }
 async function toggleMusic() {
-  if (musicPlaying) { stopMusic(); await saveSettings({ music_enabled: false }); return; }
-  musicPlaying = true; musicToggle.textContent = "Пауза";
-  const vol = Number(volumeSlider.value) / 100;
-  if (musicUrl) {
-    let audioSource = musicUrl;
-    if (musicUrl.startsWith('storage://')) {
-      const path = musicUrl.slice('storage://'.length);
-      const { data, error } = await sb.storage.from('our-photos').createSignedUrl(path, 3600);
-      if (error || !data?.signedUrl) {
-        musicPlaying = false;
-        musicToggle.textContent = 'Включить';
-        uploadMsg.textContent = 'Не удалось открыть загруженный MP3: ' + (error?.message || 'файл недоступен');
-        return;
-      }
-      audioSource = data.signedUrl;
-    }
-    customAudio.src = audioSource;
-    customAudio.volume = vol;
-    try { await customAudio.play(); } catch (e) {
-      musicPlaying = false;
-      musicToggle.textContent = 'Включить';
-      console.error(e);
-    }
-  } else {
-    initAudio();
-    if (musicCtx.state === 'suspended') await musicCtx.resume();
-    masterGain.gain.cancelScheduledValues(musicCtx.currentTime);
-    masterGain.gain.linearRampToValueAtTime(vol * 0.35, musicCtx.currentTime + 0.4);
-    scheduleNext();
+  if (musicPlaying) {
+    stopMusic();
+    await saveSettings({ music_enabled: false });
+    return;
   }
-  await saveSettings({ music_enabled: true });
+  const vol = Number(volumeSlider.value) / 100;
+  try {
+    if (musicUrl) {
+      let audioSource = musicUrl;
+      if (musicUrl.startsWith('storage://')) {
+        const path = musicUrl.slice('storage://'.length);
+        const { data, error } = await sb.storage.from('our-photos').createSignedUrl(path, 3600);
+        if (error || !data?.signedUrl) throw new Error(error?.message || 'Файл недоступен');
+        audioSource = data.signedUrl;
+      }
+      if (customAudio.src !== audioSource) {
+        customAudio.src = audioSource;
+        customAudio.load();
+      }
+      customAudio.volume = vol;
+      await customAudio.play();
+    } else {
+      initAudio();
+      if (musicCtx.state === 'suspended') await musicCtx.resume();
+      masterGain.gain.cancelScheduledValues(musicCtx.currentTime);
+      masterGain.gain.linearRampToValueAtTime(vol * 0.35, musicCtx.currentTime + 0.4);
+      musicPlaying = true;
+      scheduleNext();
+    }
+    musicPlaying = true;
+    updateMusicPlayer();
+    await saveSettings({ music_enabled: true });
+  } catch (error) {
+    musicPlaying = false;
+    updateMusicPlayer();
+    musicFileStatus.textContent = 'Не удалось включить музыку: ' + (error.message || 'проверьте файл или ссылку');
+    console.error('PK music playback:', error);
+  }
 }
 async function changeMusicStyle(val) {
   const previous = musicStyle;
@@ -1251,7 +1321,23 @@ async function changeMusicStyle(val) {
 async function saveMusicUrl(val) {
   const previous = musicUrl;
   const next = val.trim();
-  if (!await saveSettings({ music_url: next })) return;
+  if (next) {
+    let parsed;
+    try { parsed = new URL(next); } catch (_) {
+      musicFileStatus.textContent = 'Введите полную HTTPS-ссылку на MP3.';
+      document.getElementById('musicUrl').value = previous.startsWith('storage://') ? '' : previous;
+      return;
+    }
+    if (parsed.protocol !== 'https:') {
+      musicFileStatus.textContent = 'Для внешней музыки разрешены только HTTPS-ссылки.';
+      document.getElementById('musicUrl').value = previous.startsWith('storage://') ? '' : previous;
+      return;
+    }
+  }
+  if (!await saveSettings({ music_url: next })) {
+    document.getElementById('musicUrl').value = previous.startsWith('storage://') ? '' : previous;
+    return;
+  }
   musicUrl = next;
   let cleanupWarning = '';
   if (previous.startsWith('storage://')) {
@@ -1268,16 +1354,22 @@ async function handleMusicUpload(event) {
     musicFileStatus.textContent = 'Сначала создайте пару.';
     return;
   }
+  const isMp3 = file.name.toLowerCase().endsWith('.mp3') && (!file.type || ['audio/mpeg','audio/mp3','audio/x-mpeg'].includes(file.type));
+  if (!isMp3) {
+    musicFileStatus.textContent = 'Поддерживаются только файлы MP3.';
+    event.target.value = '';
+    return;
+  }
   if (file.size > 40 * 1024 * 1024) {
     musicFileStatus.textContent = 'Файл слишком большой. Максимум 40 МБ.';
     event.target.value = '';
     return;
   }
-  musicFileStatus.textContent = 'Загружаем MP3…';
-  const extension = file.name.toLowerCase().endsWith('.mp3') ? 'mp3' : 'mp3';
+  musicFileStatus.textContent = 'Загружаем MP3 в закрытое хранилище…';
+  const extension = 'mp3';
   const path = currentCouple.id + '/music/' + (crypto.randomUUID ? crypto.randomUUID() : Date.now()) + '.' + extension;
   const { error } = await sb.storage.from('our-photos').upload(path, file, {
-    contentType: file.type || 'audio/mpeg',
+    contentType: 'audio/mpeg',
     upsert: false
   });
   if (error) {
@@ -1304,6 +1396,42 @@ async function handleMusicUpload(event) {
   event.target.value = '';
   if (musicPlaying) { stopMusic(); await toggleMusic(); }
 }
+function formatMusicTime(seconds) {
+  if (!Number.isFinite(seconds) || seconds < 0) return '0:00';
+  const minutes = Math.floor(seconds / 60);
+  const remainder = Math.floor(seconds % 60).toString().padStart(2, '0');
+  return minutes + ':' + remainder;
+}
+function updateMusicPlayer() {
+  const player = document.querySelector('.music-player');
+  if (player) player.classList.toggle('is-playing', musicPlaying);
+  musicToggle.textContent = musicPlaying ? 'Пауза' : 'Включить музыку';
+  musicTrackLabel.textContent = musicUrl ? (musicUrl.startsWith('storage://') ? 'Ваш личный MP3' : 'Внешняя музыкальная ссылка') : 'Тихий фон для ваших воспоминаний';
+  musicTrackState.textContent = musicPlaying ? 'Сейчас играет' : 'Музыка выключена';
+  const duration = customAudio.duration;
+  musicProgress.disabled = !musicUrl || !Number.isFinite(duration) || duration <= 0;
+  if (!musicSeeking && Number.isFinite(duration) && duration > 0) {
+    musicProgress.value = String((customAudio.currentTime / duration) * 100);
+    musicTime.textContent = formatMusicTime(customAudio.currentTime) + ' / ' + formatMusicTime(duration);
+  } else if (!musicUrl) {
+    musicProgress.value = '0';
+    musicTime.textContent = 'Фоновая музыка';
+  } else if (!Number.isFinite(duration)) {
+    musicTime.textContent = '0:00';
+  }
+}
+function seekMusic(value) {
+  if (!Number.isFinite(customAudio.duration) || customAudio.duration <= 0) return;
+  musicSeeking = true;
+  const nextTime = customAudio.duration * Number(value) / 100;
+  musicTime.textContent = formatMusicTime(nextTime) + ' / ' + formatMusicTime(customAudio.duration);
+  if (window.__pkSeekTimer) clearTimeout(window.__pkSeekTimer);
+  window.__pkSeekTimer = setTimeout(() => {
+    customAudio.currentTime = nextTime;
+    musicSeeking = false;
+    updateMusicPlayer();
+  }, 120);
+}
 function setVolume(v) {
   volLabel.textContent = v;
   const vol = Number(v) / 100;
@@ -1312,6 +1440,21 @@ function setVolume(v) {
   clearTimeout(volumeSaveTimer);
   volumeSaveTimer = setTimeout(() => saveSettings({ volume: Number(v) }), 450);
 }
+customAudio.addEventListener('timeupdate', updateMusicPlayer);
+customAudio.addEventListener('loadedmetadata', updateMusicPlayer);
+customAudio.addEventListener('durationchange', updateMusicPlayer);
+customAudio.addEventListener('play', () => { musicPlaying = true; updateMusicPlayer(); });
+customAudio.addEventListener('pause', () => {
+  if (musicUrl) { musicPlaying = false; updateMusicPlayer(); }
+});
+customAudio.addEventListener('error', () => {
+  if (musicUrl) {
+    musicPlaying = false;
+    updateMusicPlayer();
+    musicFileStatus.textContent = 'Не удалось воспроизвести MP3. Проверьте ссылку или загрузите файл заново.';
+  }
+});
+
 
 checkSession();
 sb.auth.onAuthStateChange(() => checkSession());
