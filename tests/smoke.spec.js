@@ -236,6 +236,7 @@ test('all additional AnimeGANv2 styles load and run in browser WASM', async ({ p
 
 test('AI style selection persists after reload', async ({ page }) => {
   await page.goto('/');
+  await page.evaluate(() => document.getElementById('appScreen').classList.remove('hidden'));
   await page.locator('#animeStyle').selectOption('shinkai');
   await page.reload();
   await expect(page.locator('#animeStyle')).toHaveValue('shinkai');
