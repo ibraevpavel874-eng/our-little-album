@@ -300,7 +300,8 @@ test('personal MP3 uploads into private couple storage and updates settings', as
     musicUrl,
     status: musicFileStatus.textContent
   }));
-  expect(result.upload.path).toMatch(/^couple-test\\/music\\/.+\\.mp3$/);
+  expect(result.upload.path).toContain('couple-test/music/');
+  expect(result.upload.path).toMatch(/\.mp3$/);
   expect(result.upload.type).toBe('audio/mpeg');
   expect(result.upload.options.upsert).toBe(false);
   expect(result.settings.music_url).toBe(result.musicUrl);
