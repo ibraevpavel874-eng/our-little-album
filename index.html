@@ -877,9 +877,11 @@ async function retryAnime(photo) {
     uploadMsg.textContent = 'Не удалось получить оригинал: ' + (error?.message || 'файл не найден');
     return;
   }
-  const style = photo.cartoon_style?.startsWith('animeganv2_')
-    ? photo.cartoon_style.replace('animeganv2_', '')
-    : getAnimeStyle();
+  const style = photo.cartoon_style === 'animeganv2'
+    ? 'portrait'
+    : photo.cartoon_style?.startsWith('animeganv2_')
+      ? photo.cartoon_style.replace('animeganv2_', '')
+      : getAnimeStyle();
   try {
     await sb.from('photos').update({ processing_status: 'pending', cartoon_style: style === 'portrait' ? 'animeganv2' : 'animeganv2_' + style }).eq('id', photo.id);
     const file = new File([original], 'original.jpg', { type: 'image/jpeg' });
@@ -1120,6 +1122,12 @@ function setVolume(v) {
   clearTimeout(volumeSaveTimer);
   volumeSaveTimer = setTimeout(() => saveSettings({ volume: Number(v) }), 450);
 }
+
+const savedAnimeStyle = localStorage.getItem('pk_anime_style');
+if (savedAnimeStyle && Object.prototype.hasOwnProperty.call(ANIME_MODELS, savedAnimeStyle)) {
+  document.getElementById('animeStyle').value = savedAnimeStyle;
+}
+saveAnimeStyle(getAnimeStyle());
 
 checkSession();
 sb.auth.onAuthStateChange(() => checkSession());
