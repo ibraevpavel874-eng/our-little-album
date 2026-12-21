@@ -94,6 +94,17 @@ button:active{transform:scale(.985)}
 .extras-form textarea{resize:vertical;min-height:90px}
 .extras-form button{margin:0}
 .extras-message{min-height:18px;margin-top:8px;color:var(--muted);font-size:12px}
+.postcard-modal{position:fixed;inset:0;z-index:1200;background:rgba(20,20,20,.58);display:flex;align-items:center;justify-content:center;padding:16px}
+.postcard-card{width:min(920px,100%);max-height:94vh;overflow:auto;background:var(--panel);color:var(--text);border:1px solid var(--border);border-radius:22px;padding:24px;box-shadow:0 24px 80px rgba(0,0,0,.24)}
+.postcard-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(240px,.75fr);gap:22px;align-items:start}
+.postcard-preview{width:100%;max-width:390px;margin:0 auto;display:block;border-radius:12px;box-shadow:0 10px 28px rgba(0,0,0,.12);background:var(--bg)}
+.postcard-controls{display:grid;gap:10px}
+.postcard-controls label{font-size:12px;color:var(--muted)}
+.postcard-controls input,.postcard-controls select,.postcard-controls textarea{margin:0;width:100%;background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:11px;padding:11px 13px;font:inherit}
+.postcard-controls textarea{min-height:100px;resize:vertical}
+.postcard-controls button{margin:0}
+@media(max-width:680px){.postcard-card{padding:18px 14px}.postcard-layout{grid-template-columns:1fr}.postcard-preview{max-width:300px}}
+
 @media(max-width:600px){.extras-modal{padding:10px}.extras-card{padding:22px 17px;border-radius:18px;max-height:94vh}}
 @media(max-width:780px){.moment-tools{align-items:flex-start;flex-direction:column}.tabs{width:100%}.tab-btn{flex:1;padding:8px 10px}}
 .settings-item{padding:13px 0;border-bottom:1px solid var(--border)}
@@ -217,7 +228,7 @@ button:active{transform:scale(.985)}
     </aside>
     <main>
       <div class="album-heading"><div><div class="kicker">PK · OUR LITTLE WORLD</div><h1 id="albumTitle">История, которую вы создаёте вместе.</h1><p id="albumSubtitle">Маленькие моменты, которые хочется сохранить.</p></div><div class="edition">private collection · for two</div></div>
-      <div class="moment-tools"><div class="moment-actions"><button class="secondary" type="button" onclick="showRandomMoment()">Случайный момент</button><button class="secondary" type="button" onclick="showThisDay()">Этот день в истории</button></div><span id="favoriteHint">Несколько вариантов AnimeGANv2. Обработка идёт в браузере, оригинал остаётся в альбоме. Первая обработка выбранного стиля скачивает модель (~9 МБ). Это рисованные стили, не чиби и не акварель.</span></div>
+      <div class="moment-tools"><div class="moment-actions"><button class="secondary" type="button" onclick="showRandomMoment()">Случайный момент</button><button class="secondary" type="button" onclick="showThisDay()">Этот день в истории</button><button class="secondary" type="button" onclick="openPostcard()">Создать открытку</button></div><span id="favoriteHint">Несколько вариантов AnimeGANv2. Обработка идёт в браузере, оригинал остаётся в альбоме. Первая обработка выбранного стиля скачивает модель (~9 МБ). Это рисованные стили, не чиби и не акварель.</span></div>
       <div id="gallery" class="gallery"></div>
       <div id="emptyMsg" class="empty hidden">Здесь пока пусто — добавьте первое фото ♡</div>
     </main>
@@ -241,6 +252,36 @@ button:active{transform:scale(.985)}
   </section>
 </div>
 
+<div id="postcardModal" class="postcard-modal hidden" role="dialog" aria-modal="true" aria-labelledby="postcardHeading" onclick="closePostcard(event)">
+  <section class="postcard-card" onclick="event.stopPropagation()">
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px">
+      <div><div class="kicker">PK · A LITTLE MEMORY</div><h2 id="postcardHeading" style="margin:5px 0 0">Открытка из вашего момента</h2></div>
+      <button class="extras-close" type="button" aria-label="Закрыть" onclick="closePostcard()">×</button>
+    </div>
+    <div class="postcard-layout">
+      <canvas id="postcardCanvas" class="postcard-preview" width="1000" height="1400"></canvas>
+      <div class="postcard-controls">
+        <label for="postcardPhoto">Фотография</label>
+        <select id="postcardPhoto" onchange="updatePostcardPreview()"></select>
+        <label for="postcardTitle">Заголовок</label>
+        <input id="postcardTitle" maxlength="70" value="Наш маленький мир" oninput="updatePostcardPreview()">
+        <label for="postcardMessage">Небольшое послание</label>
+        <textarea id="postcardMessage" maxlength="180" placeholder="Напиши несколько тёплых слов…" oninput="updatePostcardPreview()"></textarea>
+        <label for="postcardTheme">Оформление</label>
+        <select id="postcardTheme" onchange="updatePostcardPreview()">
+          <option value="current">Текущая тема сайта</option>
+          <option value="warm">Тёплый кремовый</option>
+          <option value="rosewood">Приглушённый розовый</option>
+          <option value="midnight">Тёмная классика</option>
+          <option value="sage">Спокойный зелёный</option>
+          <option value="lavender">Нежная лаванда</option>
+        </select>
+        <button type="button" onclick="downloadPostcard()">Скачать открытку</button>
+        <div id="postcardMessageStatus" class="extras-message">Открытка создаётся прямо в браузере. Фото никуда дополнительно не отправляется.</div>
+      </div>
+    </div>
+  </section>
+</div>
 <div id="lightbox" class="lightbox hidden" onclick="closeLightbox()">
   <img id="lightboxImg" src="" alt="">
 </div>
@@ -685,6 +726,113 @@ async function renderGallery() {
     emptyMsg.classList.remove('hidden');
   }
 }
+const postcardPalettes = {
+  warm: { bg: '#f4f0e9', panel: '#fbf9f5', text: '#292a25', muted: '#858579', accent: '#8d7058' },
+  rosewood: { bg: '#f3eceb', panel: '#faf5f4', text: '#342b2c', muted: '#918080', accent: '#9b6e76' },
+  midnight: { bg: '#171b20', panel: '#20262c', text: '#edf0ed', muted: '#a0aaa9', accent: '#b4a08a' },
+  sage: { bg: '#edf0e9', panel: '#f7f9f3', text: '#29312b', muted: '#7d897d', accent: '#718675' },
+  lavender: { bg: '#f0eef5', panel: '#f8f6fb', text: '#302d3b', muted: '#858096', accent: '#82749b' }
+};
+async function openPostcard() {
+  const photos = currentPhotos.filter(photo => photo.original_path);
+  if (!photos.length) {
+    uploadMsg.textContent = 'Сначала добавьте фотографию, чтобы создать открытку.';
+    return;
+  }
+  postcardPhoto.innerHTML = '';
+  photos.forEach(photo => {
+    const option = document.createElement('option');
+    option.value = photo.id;
+    option.textContent = formatPhotoDate(photo.created_at) || 'Фотография';
+    postcardPhoto.appendChild(option);
+  });
+  postcardModal.classList.remove('hidden');
+  await updatePostcardPreview();
+}
+function closePostcard(event) {
+  if (event && event.target !== postcardModal) return;
+  postcardModal.classList.add('hidden');
+}
+async function updatePostcardPreview() {
+  const photo = currentPhotos.find(item => item.id === postcardPhoto.value);
+  const canvas = postcardCanvas;
+  const ctx = canvas.getContext('2d');
+  const paletteName = postcardTheme.value === 'current' ? (document.body.dataset.theme || 'warm') : postcardTheme.value;
+  const palette = postcardPalettes[paletteName] || postcardPalettes.warm;
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.fillStyle = palette.bg;
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.fillStyle = palette.accent;
+  ctx.font = '500 22px Arial';
+  ctx.textAlign = 'center';
+  ctx.fillText('PK  /  OUR LITTLE ALBUM', 500, 48);
+  ctx.fillStyle = palette.panel;
+  ctx.fillRect(48, 78, 904, 940);
+  if (!photo) return;
+  postcardMessageStatus.textContent = 'Загружаем фотографию…';
+  const { data, error } = await sb.storage.from('our-photos').createSignedUrl(photo.original_path, 3600);
+  if (error || !data?.signedUrl) {
+    postcardMessageStatus.textContent = 'Не удалось открыть выбранное фото.';
+    return;
+  }
+  const image = new Image();
+  image.onload = () => {
+    const box = { x: 70, y: 100, w: 860, h: 896 };
+    const scale = Math.max(box.w / image.width, box.h / image.height);
+    const sw = box.w / scale, sh = box.h / scale;
+    const sx = (image.width - sw) / 2, sy = (image.height - sh) / 2;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(box.x, box.y, box.w, box.h);
+    ctx.clip();
+    ctx.drawImage(image, sx, sy, sw, sh, box.x, box.y, box.w, box.h);
+    ctx.restore();
+
+    ctx.fillStyle = palette.text;
+    ctx.textAlign = 'center';
+    ctx.font = '500 52px Georgia';
+    const title = postcardTitle.value.trim() || 'Наш маленький мир';
+    ctx.fillText(title.slice(0, 34), 500, 1100, 860);
+    ctx.fillStyle = palette.muted;
+    ctx.font = '28px Georgia';
+    const message = postcardMessage.value.trim();
+    if (message) {
+      const words = message.split(/\s+/);
+      const lines = [];
+      let line = '';
+      for (const word of words) {
+        const candidate = line ? line + ' ' + word : word;
+        if (ctx.measureText(candidate).width > 800 && line) { lines.push(line); line = word; }
+        else line = candidate;
+      }
+      if (line) lines.push(line);
+      lines.slice(0, 3).forEach((text, index) => ctx.fillText(text, 500, 1160 + index * 38, 820));
+    }
+    ctx.fillStyle = palette.accent;
+    ctx.font = 'italic 24px Georgia';
+    ctx.fillText(formatPhotoDate(photo.created_at), 500, 1320);
+    postcardMessageStatus.textContent = 'Предпросмотр готов. Можно скачать открытку.';
+  };
+  image.onerror = () => { postcardMessageStatus.textContent = 'Не удалось загрузить изображение для открытки.'; };
+  image.src = data.signedUrl;
+}
+function downloadPostcard() {
+  const canvas = postcardCanvas;
+  canvas.toBlob(blob => {
+    if (!blob) {
+      postcardMessageStatus.textContent = 'Не удалось подготовить файл открытки.';
+      return;
+    }
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'PK-postcard.jpg';
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    postcardMessageStatus.textContent = 'Открытка сохранена на устройство.';
+  }, 'image/jpeg', 0.94);
+}
+
 async function showThisDay() {
   const now = new Date();
   const matches = currentPhotos.filter(photo => {
