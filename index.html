@@ -1317,11 +1317,12 @@ async function saveMusicUrl(val) {
   const next = val.trim();
   if (!await saveSettings({ music_url: next })) return;
   musicUrl = next;
+  let cleanupWarning = '';
   if (previous.startsWith('storage://')) {
     const { error } = await sb.storage.from('our-photos').remove([previous.slice('storage://'.length)]);
-    if (error) musicFileStatus.textContent = 'Настройка сохранена, но старый MP3 не удалось удалить: ' + error.message;
+    if (error) cleanupWarning = 'Настройка сохранена, но старый MP3 не удалось удалить: ' + error.message;
   }
-  if (!musicFileStatus.textContent.startsWith('Настройка сохранена')) musicFileStatus.textContent = '';
+  musicFileStatus.textContent = cleanupWarning;
   if (musicPlaying) { stopMusic(); await toggleMusic(); }
 }
 async function handleMusicUpload(event) {
