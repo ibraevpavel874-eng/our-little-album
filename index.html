@@ -92,6 +92,8 @@ button:active{transform:scale(.985)}
 .extras-form input,.extras-form textarea{width:100%;margin:0;background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:11px;padding:11px 13px;font:inherit}
 .extras-form textarea{resize:vertical;min-height:90px}
 .extras-form button{margin:0}
+.extra-repeat{display:flex!important;align-items:center;gap:8px;font-size:12px;color:var(--muted)}
+.extra-repeat input{width:16px;height:16px;margin:0;accent-color:var(--accent)}
 .extras-message{min-height:18px;margin-top:8px;color:var(--muted);font-size:12px}
 .postcard-modal{position:fixed;inset:0;z-index:1200;background:rgba(20,20,20,.58);display:flex;align-items:center;justify-content:center;padding:16px}
 .postcard-card{width:min(920px,100%);max-height:94vh;overflow:auto;background:var(--panel);color:var(--text);border:1px solid var(--border);border-radius:22px;padding:24px;box-shadow:0 24px 80px rgba(0,0,0,.24)}
@@ -279,6 +281,7 @@ button:disabled{opacity:.55;cursor:not-allowed;transform:none}
       <input id="extraTitle" maxlength="80" placeholder="Название">
       <textarea id="extraText" maxlength="2000" rows="4" placeholder="Напишите что-нибудь важное…"></textarea>
       <input id="extraDate" type="date">
+      <label id="extraRepeatWrap" class="extra-repeat hidden"><input id="extraRepeatYearly" type="checkbox"> Повторять каждый год</label>
       <button id="extraSaveButton" type="button" onclick="saveExtra()">Сохранить</button>
     </div>
     <div id="extrasMessage" class="extras-message"></div>
@@ -796,6 +799,23 @@ function getLocalDateInputValue() {
   const date = new Date();
   return date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0') + '-' + String(date.getDate()).padStart(2, '0');
 }
+function getSpecialDateOccurrence(item) {
+  if (!item?.date) return '';
+  if (!item.repeatYearly) return item.date;
+  const today = getLocalDateInputValue();
+  const [todayYear] = today.split('-').map(Number);
+  const [, month, day] = item.date.split('-').map(Number);
+  let year = todayYear;
+  const isLeap = value => value % 4 === 0 && (value % 100 !== 0 || value % 400 === 0);
+  const actualDay = month === 2 && day === 29 && !isLeap(year) ? 28 : day;
+  let candidate = year + '-' + String(month).padStart(2,'0') + '-' + String(actualDay).padStart(2,'0');
+  if (candidate < today) {
+    year++;
+    const nextDay = month === 2 && day === 29 && !isLeap(year) ? 28 : day;
+    candidate = year + '-' + String(month).padStart(2,'0') + '-' + String(nextDay).padStart(2,'0');
+  }
+  return candidate;
+}
 function updateNextSpecialDate() {
   const card = document.getElementById('nextDateCard');
   if (!card) return;
@@ -804,21 +824,22 @@ function updateNextSpecialDate() {
     return;
   }
   const today = getLocalDateInputValue();
-  const next = [...coupleExtras.specialDates]
-    .filter(item => item.date && item.date >= today)
-    .sort((a, b) => a.date.localeCompare(b.date))[0];
+  const next = coupleExtras.specialDates
+    .map(item => ({ ...item, nextDate: getSpecialDateOccurrence(item) }))
+    .filter(item => item.nextDate && item.nextDate >= today)
+    .sort((a, b) => a.nextDate.localeCompare(b.nextDate))[0];
   if (!next) {
     card.classList.add('hidden');
     return;
   }
-  const [year, month, day] = next.date.split('-').map(Number);
+  const [year, month, day] = next.nextDate.split('-').map(Number);
   const target = Date.UTC(year, month - 1, day);
   const nowParts = today.split('-').map(Number);
   const todayUtc = Date.UTC(nowParts[0], nowParts[1] - 1, nowParts[2]);
   const remaining = Math.max(0, Math.round((target - todayUtc) / 86400000));
   document.getElementById('nextDateTitle').textContent = next.title || 'Особенный день';
   const word = remaining === 1 ? 'день' : remaining >= 2 && remaining <= 4 ? 'дня' : 'дней';
-  document.getElementById('nextDateMeta').textContent = remaining === 0 ? 'Сегодня. Пусть этот день будет особенным.' : 'Осталось ' + remaining + ' ' + word + ' · ' + formatPhotoDate(next.date);
+  document.getElementById('nextDateMeta').textContent = remaining === 0 ? 'Сегодня. Пусть этот день будет особенным.' : 'Осталось ' + remaining + ' ' + word + ' · ' + formatPhotoDate(next.nextDate) + (next.repeatYearly ? ' · каждый год' : '');
   card.classList.remove('hidden');
 }
 function openExtras(type) {
@@ -834,6 +855,8 @@ function openExtras(type) {
   extraText.classList.toggle('hidden', !config.text);
   extraText.placeholder = config.placeholder;
   extraDate.classList.toggle('hidden', !config.date);
+  document.getElementById('extraRepeatWrap').classList.toggle('hidden', activeExtraType !== 'specialDates');
+  document.getElementById('extraRepeatYearly').checked = false;
   extraDate.min = activeExtraType === 'capsules' || activeExtraType === 'specialDates' ? getLocalDateInputValue() : '';
   extraTitle.placeholder = activeExtraType === 'specialDates' ? 'Название даты' : activeExtraType === 'timeline' ? 'Название события' : 'Заголовок';
   extraSaveButton.textContent = config.button;
@@ -911,12 +934,13 @@ function renderExtras() {
       meta.textContent = 'Глава вашей истории · ' + formatPhotoDate(item.date);
       card.appendChild(meta);
     } else {
-      const date = new Date((item.date || '') + 'T00:00:00');
+      const occurrence = getSpecialDateOccurrence(item);
+      const date = new Date((occurrence || item.date || '') + 'T00:00:00');
       const today = new Date();
       today.setHours(0,0,0,0);
       const remaining = Math.max(0, Math.ceil((date - today) / 86400000));
       const meta = document.createElement('small');
-      meta.textContent = remaining === 0 ? 'Сегодня!' : 'Осталось дней: ' + remaining + ' · ' + formatPhotoDate(item.date);
+      meta.textContent = remaining === 0 ? 'Сегодня!' : 'Осталось дней: ' + remaining + ' · ' + formatPhotoDate(occurrence || item.date) + (item.repeatYearly ? ' · повторяется ежегодно' : '');
       card.appendChild(meta);
     }
     const remove = document.createElement('button');
@@ -940,7 +964,11 @@ async function saveExtra() {
   if (activeExtraType !== 'specialDates' && !text) { extrasMessage.textContent = 'Добавьте текст.'; return; }
   if ((activeExtraType === 'capsules' || activeExtraType === 'specialDates' || activeExtraType === 'timeline') && !date) { extrasMessage.textContent = 'Выберите дату.'; return; }
   const type = activeExtraType;
-  const item = { id: (crypto.randomUUID ? crypto.randomUUID() : String(Date.now())), title, text, date, createdAt: new Date().toISOString() };
+  const item = {
+    id: (crypto.randomUUID ? crypto.randomUUID() : String(Date.now())),
+    title, text, date, createdAt: new Date().toISOString(),
+    repeatYearly: activeExtraType === 'specialDates' && document.getElementById('extraRepeatYearly').checked
+  };
   extrasSaving = true;
   extraSaveButton.disabled = true;
   coupleExtras[type].unshift(item);
