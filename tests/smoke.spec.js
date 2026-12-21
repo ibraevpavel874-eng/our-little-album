@@ -163,7 +163,7 @@ test('upload keeps the original and stores a separate AnimeGANv2 result', async 
     context.fillStyle = '#d7a58d';
     context.fillRect(0, 0, 64, 64);
     const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
-    const input = document.querySelector('#appScreen input[type=file]');
+    const input = document.querySelector('#appScreen .upload-btn input[type=file]');
     const transfer = new DataTransfer();
     transfer.items.add(new File([blob], 'tiny.png', { type: 'image/png' }));
     input.files = transfer.files;
