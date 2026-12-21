@@ -177,3 +177,28 @@ test('upload keeps the original and stores a separate AnimeGANv2 result', async 
   expect(result.photos[0].original_path).toContain('/orig_');
   expect(result.photos[0].cartoon_path).toContain('/anime_photo-test.jpg');
 });
+
+
+test('real AnimeGANv2 ONNX model loads and runs in browser WASM', async ({ page }) => {
+  test.setTimeout(120000);
+  await page.goto('/');
+  const result = await page.evaluate(async () => {
+    const ort = await loadAnimeRuntime();
+    const session = await getAnimeSession();
+    const plane = 512 * 512;
+    const input = new Float32Array(plane * 3);
+    const feeds = {};
+    feeds[session.inputNames[0]] = new ort.Tensor('float32', input, [1, 3, 512, 512]);
+    const output = await session.run(feeds);
+    const values = output[session.outputNames[0]]?.data;
+    return {
+      inputName: session.inputNames[0],
+      outputName: session.outputNames[0],
+      outputLength: values?.length || 0,
+      finite: Boolean(values && values.length && Number.isFinite(values[0]))
+    };
+  });
+  expect(result.inputName).toBe('input.1');
+  expect(result.outputLength).toBe(512 * 512 * 3);
+  expect(result.finite).toBe(true);
+});
