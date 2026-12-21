@@ -128,8 +128,10 @@ test('upload keeps the original and stores a separate AnimeGANv2 result', async 
     currentCouple = { id: 'couple-test' };
     currentUser = { id: 'user-test' };
     let savedPhoto = null;
+    window.__uploaded = [];
+    window.__updated = [];
     sb.storage.from = () => ({
-      upload: async path => { uploaded.push(path); return { error: null }; },
+      upload: async path => { window.__uploaded.push(path); return { error: null }; },
       remove: async () => ({ error: null }),
       createSignedUrls: async paths => ({ data: paths.map(path => ({ path, signedUrl: 'data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=' })), error: null })
     });
@@ -140,7 +142,7 @@ test('upload keeps the original and stores a separate AnimeGANv2 result', async 
       },
       update: patch => ({
         eq: async () => {
-          updated.push(patch);
+          window.__updated.push(patch);
           savedPhoto = { ...savedPhoto, ...patch };
           return { error: null };
         }
@@ -158,11 +160,11 @@ test('upload keeps the original and stores a separate AnimeGANv2 result', async 
     buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/lS8AAAAASUVORK5CYII=', 'base64')
   });
   await expect(page.locator('#uploadMsg')).toContainText('аниме-версии созданы', { timeout: 30000 });
-  const result = await page.evaluate(() => ({ photos: currentPhotos, status: uploadMsg.textContent }));
-  expect(uploaded).toHaveLength(2);
-  expect(uploaded[0]).toContain('/orig_');
-  expect(uploaded[1]).toContain('/anime_photo-test.jpg');
-  expect(updated).toContainEqual({ cartoon_path: 'couple-test/anime_photo-test.jpg', cartoon_style: 'animeganv2', processing_status: 'done' });
+  const result = await page.evaluate(() => ({ photos: currentPhotos, status: uploadMsg.textContent, uploaded: window.__uploaded, updated: window.__updated }));
+  expect(result.uploaded).toHaveLength(2);
+  expect(result.uploaded[0]).toContain('/orig_');
+  expect(result.uploaded[1]).toContain('/anime_photo-test.jpg');
+  expect(result.updated).toContainEqual({ cartoon_path: 'couple-test/anime_photo-test.jpg', cartoon_style: 'animeganv2', processing_status: 'done' });
   expect(result.photos[0].original_path).toContain('/orig_');
   expect(result.photos[0].cartoon_path).toContain('/anime_photo-test.jpg');
 });
