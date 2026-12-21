@@ -177,6 +177,9 @@ button:active{transform:scale(.985)}
           <option value="ambient">Ночной эмбиент</option>
         </select>
         <input id="musicUrl" type="url" placeholder="Ссылка на MP3 (необяз.)" onchange="saveMusicUrl(this.value)">
+        <div id="musicFileStatus" style="font-size:11px;color:var(--muted);margin:2px 0 8px"></div>
+        <label style="display:block;font-size:12px;color:var(--muted);margin:4px 0">Или загрузите свой MP3</label>
+        <input id="musicFile" type="file" accept="audio/mpeg,audio/mp3,.mp3" onchange="handleMusicUpload(event)">
       </div>
       <div class="settings-item">
         <label>Громкость: <span id="volLabel">70</span>%</label>
@@ -382,7 +385,11 @@ async function loadSettings() {
     volumeSlider.value = s.volume ?? 70;
     volLabel.textContent = volumeSlider.value;
     if (s.music_style) { musicStyle = s.music_style; document.getElementById('musicStyle').value = s.music_style; }
-    if (s.music_url) { musicUrl = s.music_url; document.getElementById('musicUrl').value = s.music_url; }
+    if (s.music_url) {
+      musicUrl = s.music_url;
+      document.getElementById('musicUrl').value = musicUrl.startsWith('storage://') ? '' : musicUrl;
+      musicFileStatus.textContent = musicUrl.startsWith('storage://') ? 'Ваш MP3 загружен в закрытое хранилище.' : '';
+    }
   } else {
     await sb.from('app_settings').insert({ couple_id: currentCouple.id, theme: 'warm', music_enabled: false, volume: 70, music_style: 'piano' });
   }
@@ -984,8 +991,25 @@ async function toggleMusic() {
   musicPlaying = true; musicToggle.textContent = "Пауза";
   const vol = Number(volumeSlider.value) / 100;
   if (musicUrl) {
-    customAudio.src = musicUrl; customAudio.volume = vol;
-    try { await customAudio.play(); } catch (e) { console.error(e); }
+    let audioSource = musicUrl;
+    if (musicUrl.startsWith('storage://')) {
+      const path = musicUrl.slice('storage://'.length);
+      const { data, error } = await sb.storage.from('our-photos').createSignedUrl(path, 3600);
+      if (error || !data?.signedUrl) {
+        musicPlaying = false;
+        musicToggle.textContent = 'Включить';
+        uploadMsg.textContent = 'Не удалось открыть загруженный MP3: ' + (error?.message || 'файл недоступен');
+        return;
+      }
+      audioSource = data.signedUrl;
+    }
+    customAudio.src = audioSource;
+    customAudio.volume = vol;
+    try { await customAudio.play(); } catch (e) {
+      musicPlaying = false;
+      musicToggle.textContent = 'Включить';
+      console.error(e);
+    }
   } else {
     initAudio();
     if (musicCtx.state === 'suspended') await musicCtx.resume();
@@ -1000,7 +1024,48 @@ async function changeMusicStyle(val) {
   if (musicPlaying && !musicUrl) { clearTimeout(musicTimer); scheduleNext(); }
 }
 async function saveMusicUrl(val) {
-  musicUrl = val.trim(); await saveSettings({ music_url: musicUrl });
+  const previous = musicUrl;
+  musicUrl = val.trim();
+  await saveSettings({ music_url: musicUrl });
+  if (previous.startsWith('storage://')) {
+    await sb.storage.from('our-photos').remove([previous.slice('storage://'.length)]);
+  }
+  musicFileStatus.textContent = '';
+  if (musicPlaying) { stopMusic(); await toggleMusic(); }
+}
+async function handleMusicUpload(event) {
+  const file = event.target.files?.[0];
+  if (!file) return;
+  if (!currentCouple) {
+    musicFileStatus.textContent = 'Сначала создайте пару.';
+    return;
+  }
+  if (file.size > 40 * 1024 * 1024) {
+    musicFileStatus.textContent = 'Файл слишком большой. Максимум 40 МБ.';
+    event.target.value = '';
+    return;
+  }
+  musicFileStatus.textContent = 'Загружаем MP3…';
+  const extension = file.name.toLowerCase().endsWith('.mp3') ? 'mp3' : 'mp3';
+  const path = currentCouple.id + '/music/' + (crypto.randomUUID ? crypto.randomUUID() : Date.now()) + '.' + extension;
+  const { error } = await sb.storage.from('our-photos').upload(path, file, {
+    contentType: file.type || 'audio/mpeg',
+    upsert: false
+  });
+  if (error) {
+    musicFileStatus.textContent = 'Не удалось загрузить MP3: ' + error.message;
+    event.target.value = '';
+    return;
+  }
+  const previous = musicUrl;
+  musicUrl = 'storage://' + path;
+  await saveSettings({ music_url: musicUrl });
+  if (previous.startsWith('storage://')) {
+    await sb.storage.from('our-photos').remove([previous.slice('storage://'.length)]);
+  }
+  musicFileStatus.textContent = 'Загружен трек: ' + file.name;
+  document.getElementById('musicUrl').value = '';
+  event.target.value = '';
   if (musicPlaying) { stopMusic(); await toggleMusic(); }
 }
 function setVolume(v) {
