@@ -251,6 +251,7 @@ button:active{transform:scale(.985)}
       <button id="extraSaveButton" type="button" onclick="saveExtra()">Сохранить</button>
     </div>
     <div id="extrasMessage" class="extras-message"></div>
+    <button id="extrasRetryButton" class="secondary hidden" type="button" onclick="retryLoadCoupleExtras()">Повторить загрузку записей</button>
   </section>
 </div>
 
@@ -507,6 +508,7 @@ async function loadCoupleExtras() {
     const message = String(error.message || '').toLowerCase();
     if (status === '404' || error.error === 'not_found' || message.includes('not found') || message.includes('does not exist')) {
       coupleExtras = { notes: [], capsules: [], specialDates: [] };
+      extrasLoadError = '';
       return;
     }
     throw error;
@@ -517,8 +519,30 @@ async function loadCoupleExtras() {
     capsules: Array.isArray(parsed.capsules) ? parsed.capsules : [],
     specialDates: Array.isArray(parsed.specialDates) ? parsed.specialDates : []
   };
+  extrasLoadError = '';
+}
+async function retryLoadCoupleExtras() {
+  const button = document.getElementById('extrasRetryButton');
+  button.disabled = true;
+  button.textContent = 'Загружаем…';
+  extrasMessage.textContent = 'Повторно загружаем ваши записи…';
+  try {
+    await loadCoupleExtras();
+    button.classList.add('hidden');
+    button.textContent = 'Повторить загрузку записей';
+    extraSaveButton.disabled = false;
+    extrasMessage.textContent = 'Записи загружены. Теперь можно продолжить.';
+    renderExtras();
+  } catch (error) {
+    extrasLoadError = error.message || 'не удалось загрузить данные';
+    extrasMessage.textContent = 'Не удалось загрузить записи: ' + extrasLoadError;
+  } finally {
+    button.disabled = false;
+  }
 }
 async function saveCoupleExtras() {
+  if (extrasLoadError) throw new Error('Сначала восстановите загрузку сохранённых записей. Старые данные не изменены.');
+  if (!currentCouple?.id) throw new Error('Не найдена ваша пара.');
   const path = currentCouple.id + '/appdata.json';
   const blob = new Blob([JSON.stringify(coupleExtras)], { type: 'application/json' });
   const { error } = await sb.storage.from('our-photos').upload(path, blob, {
@@ -549,7 +573,10 @@ function openExtras(type) {
   extraTitle.value = '';
   extraText.value = '';
   extraDate.value = '';
-  extrasMessage.textContent = extrasLoadError ? 'Не удалось загрузить сохранённые записи: ' + extrasLoadError : '';
+  extrasMessage.textContent = extrasLoadError ? 'Не удалось загрузить сохранённые записи: ' + extrasLoadError + '. Сохранение временно отключено, чтобы не потерять старые записи.' : '';
+  extraSaveButton.disabled = Boolean(extrasLoadError);
+  const retryButton = document.getElementById('extrasRetryButton');
+  retryButton.classList.toggle('hidden', !extrasLoadError);
   extrasModal.classList.remove('hidden');
   renderExtras();
 }
@@ -559,6 +586,13 @@ function closeExtras(event) {
 }
 function renderExtras() {
   extrasList.innerHTML = '';
+  if (extrasLoadError) {
+    const warning = document.createElement('p');
+    warning.className = 'empty';
+    warning.textContent = 'Сохранённые записи пока не удалось загрузить. Мы не будем показывать пустой список или разрешать запись поверх старых данных.';
+    extrasList.appendChild(warning);
+    return;
+  }
   const items = coupleExtras[activeExtraType] || [];
   if (!items.length) {
     const empty = document.createElement('p');
@@ -610,7 +644,10 @@ function renderExtras() {
   });
 }
 async function saveExtra() {
-  if (extrasSaving) return;
+  if (extrasSaving || extrasLoadError) {
+    extrasMessage.textContent = 'Сначала успешно загрузите сохранённые записи.';
+    return;
+  }
   const title = extraTitle.value.trim();
   const text = extraText.value.trim();
   const date = extraDate.value;
@@ -639,7 +676,7 @@ async function saveExtra() {
   }
 }
 async function removeExtra(id) {
-  if (extrasSaving) return;
+  if (extrasSaving || extrasLoadError) return;
   const type = activeExtraType;
   const items = coupleExtras[type];
   const index = items.findIndex(item => item.id === id);
