@@ -277,7 +277,7 @@ button:active{transform:scale(.985)}
           <option value="sage">Спокойный зелёный</option>
           <option value="lavender">Нежная лаванда</option>
         </select>
-        <button type="button" onclick="downloadPostcard()">Скачать открытку</button>
+        <button id="downloadPostcardButton" type="button" onclick="downloadPostcard()" disabled>Скачать открытку</button>
         <div id="postcardMessageStatus" class="extras-message">Открытка создаётся прямо в браузере. Фото никуда дополнительно не отправляется.</div>
       </div>
     </div>
@@ -299,6 +299,8 @@ let activeExtraType = 'notes';
 let extrasLoadError = '';
 let extrasSaving = false;
 const retryingPhotoIds = new Set();
+let postcardRenderToken = 0;
+let postcardReady = false;
 let musicCtx = null, masterGain = null, musicTimer = null;
 let musicPlaying = false, musicStyle = 'piano', musicUrl = '', volumeSaveTimer = null;
 
@@ -804,6 +806,9 @@ function closePostcard(event) {
   postcardModal.classList.add('hidden');
 }
 async function updatePostcardPreview() {
+  const renderToken = ++postcardRenderToken;
+  postcardReady = false;
+  downloadPostcardButton.disabled = true;
   const photo = currentPhotos.find(item => item.id === postcardPhoto.value);
   const canvas = postcardCanvas;
   const ctx = canvas.getContext('2d');
@@ -818,15 +823,20 @@ async function updatePostcardPreview() {
   ctx.fillText('PK  /  OUR LITTLE ALBUM', 500, 48);
   ctx.fillStyle = palette.panel;
   ctx.fillRect(48, 78, 904, 940);
-  if (!photo) return;
+  if (!photo) {
+    postcardMessageStatus.textContent = 'Выберите фотографию для открытки.';
+    return;
+  }
   postcardMessageStatus.textContent = 'Загружаем фотографию…';
   const { data, error } = await sb.storage.from('our-photos').createSignedUrl(photo.original_path, 3600);
+  if (renderToken !== postcardRenderToken) return;
   if (error || !data?.signedUrl) {
     postcardMessageStatus.textContent = 'Не удалось открыть выбранное фото.';
     return;
   }
   const image = new Image();
   image.onload = () => {
+    if (renderToken !== postcardRenderToken) return;
     const box = { x: 70, y: 100, w: 860, h: 896 };
     const scale = Math.max(box.w / image.width, box.h / image.height);
     const sw = box.w / scale, sh = box.h / scale;
@@ -861,12 +871,21 @@ async function updatePostcardPreview() {
     ctx.fillStyle = palette.accent;
     ctx.font = 'italic 24px Georgia';
     ctx.fillText(formatPhotoDate(photo.created_at), 500, 1320);
+    postcardReady = true;
+    downloadPostcardButton.disabled = false;
     postcardMessageStatus.textContent = 'Предпросмотр готов. Можно скачать открытку.';
   };
-  image.onerror = () => { postcardMessageStatus.textContent = 'Не удалось загрузить изображение для открытки.'; };
+  image.onerror = () => {
+    if (renderToken !== postcardRenderToken) return;
+    postcardMessageStatus.textContent = 'Не удалось загрузить изображение для открытки.';
+  };
   image.src = data.signedUrl;
 }
 function downloadPostcard() {
+  if (!postcardReady) {
+    postcardMessageStatus.textContent = 'Сначала дождитесь готовности предпросмотра.';
+    return;
+  }
   const canvas = postcardCanvas;
   canvas.toBlob(blob => {
     if (!blob) {
