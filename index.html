@@ -209,6 +209,11 @@ button:active{transform:scale(.985)}
         <button class="secondary" onclick="copyInvite()">Скопировать код</button>
       </div>
       <div class="settings-item">
+        <label>Проверка соединения</label>
+        <button id="supabaseCheckButton" class="secondary" type="button" onclick="runSupabaseCheck()">Проверить Supabase</button>
+        <div id="supabaseCheckResult" class="extras-message" role="status" aria-live="polite">Проверка выполнится после входа и проверит доступ к данным вашей пары, фотографиям и закрытому хранилищу. Никакие ваши записи или фотографии не будут изменены.</div>
+      </div>
+      <div class="settings-item">
         <label>Стиль ИИ-стилизации</label>
         <select id="animeStyle" onchange="saveAnimeStyle(this.value)">
           <option value="portrait">Мягкое аниме</option>
@@ -452,6 +457,109 @@ async function loadSettings() {
     await sb.from('app_settings').insert({ couple_id: currentCouple.id, theme: 'warm', music_enabled: false, volume: 70, music_style: 'piano' });
   }
 }
+async function runSupabaseCheck() {
+  const button = document.getElementById('supabaseCheckButton');
+  const output = document.getElementById('supabaseCheckResult');
+  if (!button || !output) return;
+  if (!currentUser || !currentCouple?.id) {
+    output.textContent = 'Сначала войдите в аккаунт и откройте альбом пары.';
+    return;
+  }
+  button.disabled = true;
+  button.textContent = 'Проверяем…';
+  const results = [];
+  const add = (label, ok, detail) => results.push((ok ? '✓ ' : '✕ ') + label + (detail ? ': ' + detail : ''));
+  const errorText = error => error?.message || String(error || 'неизвестная ошибка');
+  let tempPath = null;
+  let uploaded = false;
+  try {
+    const { data: authData, error: authError } = await sb.auth.getUser();
+    if (authError || !authData?.user?.id) throw new Error('Авторизация: ' + errorText(authError || 'сессия не найдена'));
+    if (authData.user.id !== currentUser.id) throw new Error('Текущая сессия не совпадает с пользователем альбома.');
+    add('Авторизация', true, 'аккаунт подтверждён');
+
+    const { data: member, error: memberError } = await sb.from('couple_members')
+      .select('couple_id').eq('user_id', currentUser.id).eq('couple_id', currentCouple.id).maybeSingle();
+    if (memberError || !member) throw new Error('Доступ участника к паре: ' + errorText(memberError || 'участник не найден'));
+    add('Участие в паре', true, 'доступ подтверждён');
+
+    const { data: couple, error: coupleError } = await sb.from('couples')
+      .select('id').eq('id', currentCouple.id).maybeSingle();
+    if (coupleError || !couple) throw new Error('Чтение couples: ' + errorText(coupleError || 'пара не найдена'));
+    add('Таблица couples', true, 'чтение разрешено');
+
+    const { error: settingsError } = await sb.from('app_settings')
+      .select('id').eq('couple_id', currentCouple.id).limit(1);
+    if (settingsError) throw new Error('Таблица app_settings: ' + errorText(settingsError));
+    add('Таблица app_settings', true, 'чтение разрешено');
+
+    const { data: photos, error: photosError } = await sb.from('photos')
+      .select('id,original_path').eq('couple_id', currentCouple.id).limit(1);
+    if (photosError) throw new Error('Таблица photos: ' + errorText(photosError));
+    add('Таблица photos', true, 'чтение разрешено');
+
+    const bucket = sb.storage.from('our-photos');
+    const { error: listError } = await bucket.list(currentCouple.id, { limit: 1 });
+    if (listError) throw new Error('Просмотр закрытого хранилища: ' + errorText(listError));
+    add('Storage our-photos', true, 'папка пары доступна');
+
+    if (photos?.length && photos[0].original_path) {
+      const { data: signed, error: signedError } = await bucket.createSignedUrl(photos[0].original_path, 60);
+      if (signedError || !signed?.signedUrl) throw new Error('Доступ к оригиналу фото: ' + errorText(signedError || 'подписанная ссылка не создана'));
+      add('Приватный доступ к фото', true, 'временная ссылка создана');
+    } else {
+      add('Приватный доступ к фото', true, 'пока нет фотографий для проверки, пропущено');
+    }
+
+    const unique = (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()));
+    tempPath = currentCouple.id + '/pk-connection-check-' + unique + '.txt';
+    const { error: uploadError } = await bucket.upload(tempPath, new Blob(['PK connection check'], { type: 'text/plain' }), {
+      contentType: 'text/plain',
+      upsert: false
+    });
+    if (uploadError) throw new Error('Загрузка в Storage: ' + errorText(uploadError));
+    uploaded = true;
+    const { error: removeError } = await bucket.remove([tempPath]);
+    if (removeError) throw new Error('Загрузка работает, но тестовый файл не удалось удалить (' + tempPath + '): ' + errorText(removeError));
+    uploaded = false;
+    add('Запись и удаление в Storage', true, 'временный тестовый файл удалён');
+
+    const { data: extrasFile, error: extrasError } = await bucket.download(currentCouple.id + '/appdata.json');
+    if (extrasError) {
+      const status = String(extrasError.statusCode || extrasError.status || '');
+      const msg = String(extrasError.message || '').toLowerCase();
+      if (status === '404' || extrasError.error === 'not_found' || msg.includes('not found') || msg.includes('does not exist')) {
+        add('Общие записи', true, 'файл ещё не создан, это нормально');
+      } else {
+        throw new Error('Чтение общих записей: ' + errorText(extrasError));
+      }
+    } else if (extrasFile) {
+      try {
+        const parsed = JSON.parse(await extrasFile.text());
+        if (!parsed || typeof parsed !== 'object') throw new Error('неверный формат');
+        add('Общие записи', true, 'файл читается');
+      } catch (error) {
+        throw new Error('Файл общих записей повреждён или имеет неверный формат: ' + errorText(error));
+      }
+    }
+    output.textContent = 'Проверка завершена.\n' + results.join('\n') + '\n\nВсе доступные проверки Supabase пройдены.';
+  } catch (error) {
+    add('Проверка остановлена', false, errorText(error));
+    output.textContent = 'Проверка завершилась с ошибкой.\n' + results.join('\n') + '\n\nПроверьте указанную ошибку. Данные альбома не изменялись.';
+  } finally {
+    if (uploaded && tempPath) {
+      try {
+        const { error } = await sb.storage.from('our-photos').remove([tempPath]);
+        if (error) output.textContent += '\nВнимание: не удалось удалить временный файл ' + tempPath + ': ' + errorText(error);
+      } catch (error) {
+        output.textContent += '\nВнимание: не удалось удалить временный файл ' + tempPath + ': ' + errorText(error);
+      }
+    }
+    button.disabled = false;
+    button.textContent = 'Проверить Supabase';
+  }
+}
+
 async function saveSettings(patch) {
   if (!currentCouple) return false;
   const { data, error: selectError } = await sb.from('app_settings').select('id').eq('couple_id', currentCouple.id).limit(1);
