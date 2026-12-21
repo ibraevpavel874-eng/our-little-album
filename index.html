@@ -734,7 +734,11 @@ async function loadCoupleExtras() {
     throw error;
   }
   const parsed = JSON.parse(await data.text());
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw new Error('Файл общих записей имеет неверный формат. Старые данные не изменены.');
+  }
   coupleExtras = {
+    ...parsed,
     notes: Array.isArray(parsed.notes) ? parsed.notes : [],
     capsules: Array.isArray(parsed.capsules) ? parsed.capsules : [],
     specialDates: Array.isArray(parsed.specialDates) ? parsed.specialDates : [],
