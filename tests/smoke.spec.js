@@ -61,6 +61,7 @@ test('favorites can be added and appear in their own album', async ({ page }) =>
   await page.evaluate(async () => {
     document.getElementById('appScreen').classList.remove('hidden');
     currentCouple = { id: 'couple-test' };
+    extrasReady = true;
     currentPhotos = [{ id: 'photo-1', original_path: 'couple/photo-1.jpg', cartoon_path: null, created_at: '2026-01-02T10:00:00Z' }];
     sb.storage.from = () => ({
       createSignedUrls: async paths => ({ data: paths.map(path => ({ path, signedUrl: 'data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=' })), error: null }),
@@ -635,4 +636,25 @@ test('timeline is displayed in date order rather than entry creation order', asy
   });
   const titles = await page.locator('.extra-card h3').allTextContents();
   expect(titles).toEqual(['Первое событие','Второе событие']);
+});
+
+test('favorite changes during initial shared-data loading never overwrite existing memories', async ({ page }) => {
+  await page.goto('/');
+  const result = await page.evaluate(async () => {
+    currentCouple = { id: 'couple-test' };
+    extrasReady = false;
+    currentPhotos = [];
+    window.__prematureWrites = 0;
+    sb.storage.from = () => ({
+      upload: async () => { window.__prematureWrites++; return { error: null }; },
+      createSignedUrls: async () => ({ data: [], error: null })
+    });
+    await setFavorite('photo-during-load', true);
+    return {
+      writes: window.__prematureWrites,
+      local: JSON.parse(localStorage.getItem('pk_favorite_photos') || '[]')
+    };
+  });
+  expect(result.writes).toBe(0);
+  expect(result.local).toContain('photo-during-load');
 });
