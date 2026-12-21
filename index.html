@@ -1132,7 +1132,7 @@ async function handleUpload(e) {
 }
 
 async function deletePhoto(id, orig, cart) {
-  if (!confirm('Удалить эту фотографию и её стилизованную версию?')) return;
+  if (!confirm('Удалить эту фотографию из альбома?')) return;
   const { error: rowError } = await sb.from('photos').delete().eq('id', id);
   if (rowError) {
     uploadMsg.textContent = 'Не удалось удалить запись фотографии: ' + rowError.message;
