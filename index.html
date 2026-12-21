@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Our Little Album ♡</title>
+<title>PK — Our Little Album</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <style>
 :root{--bg:#fdf2ec;--panel:#fffaf7;--text:#4a3730;--muted:#9c8278;--accent:#d98b7a;--accent-soft:#f3d5cc;--border:#ecd9d0}
@@ -42,6 +42,43 @@ header{display:flex;align-items:center;justify-content:space-between;gap:12px;fl
 .upload-btn input{position:absolute;inset:0;opacity:0;cursor:pointer;margin:0}
 .lightbox{position:fixed;inset:0;background:rgba(0,0,0,.88);display:flex;align-items:center;justify-content:center;z-index:999;padding:20px}
 .lightbox img{max-width:100%;max-height:90vh;border-radius:14px}
+
+/* PK visual refresh */
+:root{--bg:#f4f0e9;--panel:#fbf9f5;--text:#292a25;--muted:#858579;--accent:#8d7058;--accent-soft:#ded2c3;--border:#e5dfd4}
+body[data-theme="warm"],body[data-theme="peach"]{--bg:#f4f0e9;--panel:#fbf9f5;--text:#292a25;--muted:#858579;--accent:#8d7058;--accent-soft:#ded2c3;--border:#e5dfd4}
+body[data-theme="rosewood"],body[data-theme="pink"]{--bg:#f3eceb;--panel:#faf5f4;--text:#342b2c;--muted:#918080;--accent:#9b6e76;--accent-soft:#e5cdd0;--border:#e8dada}
+body[data-theme="midnight"],body[data-theme="dark"]{color-scheme:dark;--bg:#171b20;--panel:#20262c;--text:#edf0ed;--muted:#a0aaa9;--accent:#b4a08a;--accent-soft:#45515a;--border:#39434a}
+body[data-theme="sage"]{--bg:#edf0e9;--panel:#f7f9f3;--text:#29312b;--muted:#7d897d;--accent:#718675;--accent-soft:#d3dfd1;--border:#dce4d8}
+body[data-theme="lavender"]{--bg:#f0eef5;--panel:#f8f6fb;--text:#302d3b;--muted:#858096;--accent:#82749b;--accent-soft:#ded7eb;--border:#e2deec}
+body{font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;letter-spacing:.005em}
+.center-wrap{max-width:440px;margin:7vh auto;padding:34px;background:var(--panel);border-radius:26px;border:1px solid var(--border);box-shadow:0 22px 65px rgba(48,39,29,.07)}
+h1,h2,h3{font-family:Georgia,"Times New Roman",serif;font-weight:500;letter-spacing:-.025em}
+header{max-width:1240px;padding:24px 28px 20px;align-items:center}
+.brand{font-family:Georgia,"Times New Roman",serif;font-size:23px;font-weight:600;letter-spacing:.01em}
+.days-badge{background:var(--panel);padding:8px 15px;border-color:var(--border);color:var(--accent)}
+.layout{max-width:1240px;grid-template-columns:255px minmax(0,1fr);gap:22px;padding:0 28px 55px}
+.layout>.panel{border-radius:20px;padding:19px;box-shadow:0 10px 35px rgba(48,39,29,.035)}
+main{min-width:0;background:var(--panel);border:1px solid var(--border);border-radius:22px;padding:24px;min-height:440px}
+.tabs{gap:7px;flex-wrap:wrap}
+.tab-btn{border-radius:999px;padding:9px 16px;font-size:13px}
+.tab-btn.active{background:var(--accent);border-color:var(--accent)}
+input,select{border-radius:11px}
+button{border-radius:11px;transition:transform .18s ease,filter .18s ease}
+button:active{transform:scale(.985)}
+.gallery{grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:15px}
+.card{border:0;border-radius:14px;background:var(--accent-soft);box-shadow:0 5px 18px rgba(30,25,20,.06)}
+.empty{border:1px dashed var(--border);border-radius:16px;padding:50px 18px}
+.settings-item{padding:13px 0;border-bottom:1px solid var(--border)}
+.settings-item:last-child{border-bottom:0}
+.invite-box{font-family:Georgia,serif;color:var(--accent);background:var(--bg);border-color:var(--border)}
+.upload-btn{border-radius:12px}
+.album-heading{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;margin:0 0 20px;padding:4px 2px 18px;border-bottom:1px solid var(--border)}
+.album-heading .kicker{font-size:10px;letter-spacing:.19em;text-transform:uppercase;color:var(--accent);margin-bottom:7px}
+.album-heading h1{font-size:clamp(27px,4vw,38px);line-height:1.12;margin:0 0 7px}
+.album-heading p{color:var(--muted);font-size:13px;margin:0}
+.album-heading .edition{font:italic 13px Georgia,serif;color:var(--muted);white-space:nowrap}
+@media(max-width:780px){header{padding:17px 15px}.layout{grid-template-columns:1fr;padding:0 14px 36px;gap:14px}.layout>.panel{padding:14px}main{padding:17px;min-height:360px}.gallery{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.center-wrap{margin:5vh 14px;padding:25px}.album-heading{align-items:flex-start;flex-direction:column}.album-heading .edition{white-space:normal}}
+
 </style>
 </head>
 <body data-theme="peach">
@@ -73,7 +110,7 @@ header{display:flex;align-items:center;justify-content:space-between;gap:12px;fl
 <div id="appScreen" class="hidden">
   <header>
     <div>
-      <div class="brand">Our Little Album ♡</div>
+      <div class="brand">PK <span style="font:400 15px Georgia,serif;color:var(--muted)"> / Our Little Album</span></div>
       <div id="daysCounter" class="days-badge" style="margin-top:6px">♡ 0 дней вместе</div>
     </div>
     <div class="tabs">
@@ -89,10 +126,11 @@ header{display:flex;align-items:center;justify-content:space-between;gap:12px;fl
       <div class="settings-item">
         <label>Палитра</label>
         <div class="swatches">
-          <button class="swatch" style="background:#fdf2ec" onclick="setTheme('peach')"></button>
-          <button class="swatch" style="background:#fff0f4" onclick="setTheme('pink')"></button>
-          <button class="swatch" style="background:#f4ede6" onclick="setTheme('coffee')"></button>
-          <button class="swatch" style="background:#211b19" onclick="setTheme('dark')"></button>
+          <button class="swatch" title="Warm Memories" style="background:#f4f0e9" onclick="setTheme('warm')"></button>
+          <button class="swatch" title="Rosewood" style="background:#e5cdd0" onclick="setTheme('rosewood')"></button>
+          <button class="swatch" title="Midnight" style="background:#20262c" onclick="setTheme('midnight')"></button>
+          <button class="swatch" title="Sage" style="background:#d3dfd1" onclick="setTheme('sage')"></button>
+          <button class="swatch" title="Lavender" style="background:#ded7eb" onclick="setTheme('lavender')"></button>
         </div>
       </div>
       <div class="settings-item">
@@ -128,6 +166,7 @@ header{display:flex;align-items:center;justify-content:space-between;gap:12px;fl
       </div>
     </aside>
     <main>
+      <div class="album-heading"><div><div class="kicker">PK · OUR LITTLE WORLD</div><h1>История, которую вы создаёте вместе.</h1><p>Маленькие моменты, которые хочется сохранить.</p></div><div class="edition">private collection · for two</div></div>
       <div id="gallery" class="gallery"></div>
       <div id="emptyMsg" class="empty hidden">Здесь пока пусто — добавьте первое фото ♡</div>
     </main>
@@ -240,10 +279,10 @@ async function loadSettings() {
     setTheme(s.theme || 'peach', false);
     volumeSlider.value = s.volume ?? 70;
     volLabel.textContent = volumeSlider.value;
-    if (s.music_style) { musicStyle = s.music_style; musicStyle.value = s.music_style; }
-    if (s.music_url) { musicUrl = s.music_url; musicUrl.value = s.music_url; }
+    if (s.music_style) { musicStyle = s.music_style; document.getElementById('musicStyle').value = s.music_style; }
+    if (s.music_url) { musicUrl = s.music_url; document.getElementById('musicUrl').value = s.music_url; }
   } else {
-    await sb.from('app_settings').insert({ couple_id: currentCouple.id, theme: 'peach', music_enabled: false, volume: 70, music_style: 'piano' });
+    await sb.from('app_settings').insert({ couple_id: currentCouple.id, theme: 'warm', music_enabled: false, volume: 70, music_style: 'piano' });
   }
 }
 async function saveSettings(patch) {
@@ -252,6 +291,9 @@ async function saveSettings(patch) {
   if (data && data[0]) await sb.from('app_settings').update(patch).eq('id', data[0].id);
 }
 async function setTheme(theme, save = true) {
+  const aliases = { peach: 'warm', coffee: 'warm', pink: 'rosewood', dark: 'midnight' };
+  theme = aliases[theme] || theme;
+  if (!['warm','rosewood','midnight','sage','lavender'].includes(theme)) theme = 'warm';
   document.body.setAttribute('data-theme', theme);
   if (save) await saveSettings({ theme });
 }
@@ -420,19 +462,15 @@ async function handleUpload(e) {
     try {
       const id = crypto.randomUUID ? crypto.randomUUID() : Date.now() + Math.random();
       const origPath = `${currentCouple.id}/orig_${id}.jpg`;
-      const cartPath = `${currentCouple.id}/cartoon_${id}.jpg`;
       const origBlob = await resizeToJpeg(file);
       const { error: e1 } = await sb.storage.from('our-photos').upload(origPath, origBlob, { contentType: 'image/jpeg' });
       if (e1) throw e1;
-      const cartBlob = await makeCartoon(file);
-      const { error: e2 } = await sb.storage.from('our-photos').upload(cartPath, cartBlob, { contentType: 'image/jpeg' });
-      if (e2) throw e2;
-      const { error: e3 } = await sb.from('photos').insert({
+      const { error: e2 } = await sb.from('photos').insert({
         couple_id: currentCouple.id, uploaded_by: currentUser.id,
-        original_path: origPath, cartoon_path: cartPath,
-        cartoon_style: 'soft', processing_status: 'done'
+        original_path: origPath, cartoon_path: null,
+        cartoon_style: null, processing_status: 'pending'
       });
-      if (e3) throw e3;
+      if (e2) throw e2;
     } catch (err) {
       uploadMsg.textContent = "Ошибка: " + (err.message || err.error_description || JSON.stringify(err));
       return;
