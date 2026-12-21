@@ -243,6 +243,36 @@ test('AI style selection persists after reload', async ({ page }) => {
   await expect(page.locator('#animeStyleInfo')).toContainText('Романтичное яркое аниме');
 });
 
+test('postcard creator renders a photo and exports a designed canvas', async ({ page }) => {
+  await page.goto('/');
+  await page.evaluate(async () => {
+    document.getElementById('appScreen').classList.remove('hidden');
+    currentPhotos = [{
+      id: 'postcard-photo',
+      original_path: 'couple/postcard.jpg',
+      created_at: '2026-04-12T10:00:00Z'
+    }];
+    sb.storage.from = () => ({
+      createSignedUrl: async () => ({
+        data: { signedUrl: 'data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=' },
+        error: null
+      })
+    });
+    await openPostcard();
+  });
+  await expect(page.locator('#postcardMessageStatus')).toContainText('Предпросмотр готов');
+  const canvas = await page.locator('#postcardCanvas').evaluate(node => ({
+    width: node.width,
+    height: node.height,
+    data: node.toDataURL('image/jpeg')
+  }));
+  expect(canvas.width).toBe(1000);
+  expect(canvas.height).toBe(1400);
+  expect(canvas.data.startsWith('data:image/jpeg;base64,')).toBe(true);
+  await page.locator('#postcardTitle').fill('Наш день');
+  await expect(page.locator('#postcardMessageStatus')).toContainText('Предпросмотр готов');
+});
+
 test('shared notes save to the private couple storage file', async ({ page }) => {
   await page.goto('/');
   await page.evaluate(async () => {
