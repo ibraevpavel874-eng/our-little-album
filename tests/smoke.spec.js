@@ -627,6 +627,7 @@ test('upcoming special date card shows the nearest future event', async ({ page 
 test('timeline is displayed in date order rather than entry creation order', async ({ page }) => {
   await page.goto('/');
   await page.evaluate(() => {
+    extrasReady = true;
     coupleExtras.timeline = [
       { id:'later', title:'Второе событие', text:'Позже', date:'2026-09-10' },
       { id:'earlier', title:'Первое событие', text:'Раньше', date:'2024-05-01' }
