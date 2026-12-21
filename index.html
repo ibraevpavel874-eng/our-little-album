@@ -176,7 +176,7 @@ button:active{transform:scale(.985)}
     </aside>
     <main>
       <div class="album-heading"><div><div class="kicker">PK · OUR LITTLE WORLD</div><h1 id="albumTitle">История, которую вы создаёте вместе.</h1><p id="albumSubtitle">Маленькие моменты, которые хочется сохранить.</p></div><div class="edition">private collection · for two</div></div>
-      <div class="moment-tools"><button class="secondary" type="button" onclick="showRandomMoment()">Случайный момент</button><span id="favoriteHint">Избранное сохраняется на этом устройстве.</span></div>
+      <div class="moment-tools"><button class="secondary" type="button" onclick="showRandomMoment()">Случайный момент</button><span id="favoriteHint">Аниме-стилизация работает в браузере. Первая обработка скачает модель (~8 МБ).</span></div>
       <div id="gallery" class="gallery"></div>
       <div id="emptyMsg" class="empty hidden">Здесь пока пусто — добавьте первое фото ♡</div>
     </main>
@@ -559,6 +559,124 @@ function makeCartoon(file) {
   });
 }
 
+const ANIME_MODEL_URL = 'https://cdn.jsdelivr.net/gh/josephrocca/anime-gan-v2-web@c46f6b02f5e4c3941fae5aca4473a1b58e807f90/anime-gan-v2.onnx';
+const ORT_SCRIPT_URL = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/ort.min.js';
+let animeSessionPromise = null;
+let animeScriptPromise = null;
+
+function loadAnimeRuntime() {
+  if (window.ort) return Promise.resolve(window.ort);
+  if (!animeScriptPromise) {
+    animeScriptPromise = new Promise((resolve, reject) => {
+      const script = document.createElement('script');
+      script.src = ORT_SCRIPT_URL;
+      script.onload = () => window.ort ? resolve(window.ort) : reject(new Error('Библиотека обработки не загрузилась'));
+      script.onerror = () => reject(new Error('Не удалось загрузить библиотеку обработки'));
+      document.head.appendChild(script);
+    });
+  }
+  return animeScriptPromise;
+}
+async function getAnimeSession() {
+  if (!animeSessionPromise) {
+    animeSessionPromise = (async () => {
+      const ort = await loadAnimeRuntime();
+      ort.env.wasm.numThreads = 1;
+      ort.env.wasm.wasmPaths = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/';
+      const response = await fetch(ANIME_MODEL_URL);
+      if (!response.ok) throw new Error('Не удалось скачать модель стилизации');
+      const model = await response.arrayBuffer();
+      return ort.InferenceSession.create(model, { executionProviders: ['wasm'] });
+    })().catch(error => {
+      animeSessionPromise = null;
+      throw error;
+    });
+  }
+  return animeSessionPromise;
+}
+async function createAnimeBlob(file) {
+  const ort = await loadAnimeRuntime();
+  const session = await getAnimeSession();
+  const bitmap = await createImageBitmap(file);
+  try {
+    const size = 512;
+    const scale = Math.min(size / bitmap.width, size / bitmap.height);
+    const drawWidth = Math.max(1, Math.round(bitmap.width * scale));
+    const drawHeight = Math.max(1, Math.round(bitmap.height * scale));
+    const offsetX = Math.floor((size - drawWidth) / 2);
+    const offsetY = Math.floor((size - drawHeight) / 2);
+    const inputCanvas = document.createElement('canvas');
+    inputCanvas.width = size;
+    inputCanvas.height = size;
+    const inputContext = inputCanvas.getContext('2d', { willReadFrequently: true });
+    inputContext.fillStyle = '#777777';
+    inputContext.fillRect(0, 0, size, size);
+    inputContext.drawImage(bitmap, offsetX, offsetY, drawWidth, drawHeight);
+    const pixels = inputContext.getImageData(0, 0, size, size).data;
+    const plane = size * size;
+    const input = new Float32Array(plane * 3);
+    for (let i = 0; i < plane; i++) {
+      input[i] = pixels[i * 4] / 127.5 - 1;
+      input[plane + i] = pixels[i * 4 + 1] / 127.5 - 1;
+      input[plane * 2 + i] = pixels[i * 4 + 2] / 127.5 - 1;
+    }
+    const inputName = session.inputNames[0] || 'input.1';
+    const outputName = session.outputNames[0] || '940';
+    const feeds = {};
+    feeds[inputName] = new ort.Tensor('float32', input, [1, 3, size, size]);
+    const results = await session.run(feeds);
+    const output = results[outputName]?.data;
+    if (!output || output.length < plane * 3) throw new Error('Модель вернула изображение в неизвестном формате');
+
+    const outputPixels = new Uint8ClampedArray(plane * 4);
+    for (let i = 0; i < plane; i++) {
+      for (let channel = 0; channel < 3; channel++) {
+        const value = Math.max(0, Math.min(1, output[channel * plane + i] * 0.5 + 0.5));
+        outputPixels[i * 4 + channel] = Math.round(value * 255);
+      }
+      outputPixels[i * 4 + 3] = 255;
+    }
+    const outputCanvas = document.createElement('canvas');
+    outputCanvas.width = size;
+    outputCanvas.height = size;
+    outputCanvas.getContext('2d').putImageData(new ImageData(outputPixels, size, size), 0, 0);
+
+    const maxSide = 1600;
+    const finalScale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
+    const finalCanvas = document.createElement('canvas');
+    finalCanvas.width = Math.max(1, Math.round(bitmap.width * finalScale));
+    finalCanvas.height = Math.max(1, Math.round(bitmap.height * finalScale));
+    finalCanvas.getContext('2d').drawImage(
+      outputCanvas,
+      offsetX, offsetY, drawWidth, drawHeight,
+      0, 0, finalCanvas.width, finalCanvas.height
+    );
+    return await new Promise((resolve, reject) => {
+      finalCanvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('Не удалось сохранить результат стилизации')), 'image/jpeg', 0.9);
+    });
+  } finally {
+    bitmap.close?.();
+  }
+}
+async function createAnimeVersion(file, photoId) {
+  const animeBlob = await createAnimeBlob(file);
+  const animePath = currentCouple.id + '/anime_' + photoId + '.jpg';
+  const { error: uploadError } = await sb.storage.from('our-photos').upload(animePath, animeBlob, {
+    contentType: 'image/jpeg',
+    upsert: true
+  });
+  if (uploadError) throw uploadError;
+  const { error: updateError } = await sb.from('photos').update({
+    cartoon_path: animePath,
+    cartoon_style: 'animeganv2',
+    processing_status: 'done'
+  }).eq('id', photoId);
+  if (updateError) {
+    await sb.storage.from('our-photos').remove([animePath]);
+    throw updateError;
+  }
+}
+
 async function handleUpload(e) {
   const files = Array.from(e.target.files || []);
   if (!files.length) return;
@@ -570,14 +688,22 @@ async function handleUpload(e) {
       const origBlob = await resizeToJpeg(file);
       const { error: e1 } = await sb.storage.from('our-photos').upload(origPath, origBlob, { contentType: 'image/jpeg' });
       if (e1) throw e1;
-      const { error: e2 } = await sb.from('photos').insert({
+      const { data: photoRow, error: e2 } = await sb.from('photos').insert({
         couple_id: currentCouple.id, uploaded_by: currentUser.id,
         original_path: origPath, cartoon_path: null,
         cartoon_style: null, processing_status: 'pending'
-      });
-      if (e2) {
+      }).select().single();
+      if (e2 || !photoRow) {
         await sb.storage.from('our-photos').remove([origPath]);
-        throw e2;
+        throw e2 || new Error('Не удалось создать запись фотографии');
+      }
+      uploadMsg.textContent = 'Оригинал сохранён. Создаём аниме-версию…';
+      try {
+        await createAnimeVersion(file, photoRow.id);
+      } catch (styleError) {
+        await sb.from('photos').update({ processing_status: 'failed' }).eq('id', photoRow.id);
+        console.error('AnimeGANv2:', styleError);
+        uploadMsg.textContent = 'Оригинал сохранён, но стилизация не удалась: ' + (styleError.message || 'ошибка модели');
       }
     } catch (err) {
       uploadMsg.textContent = "Ошибка: " + (err.message || err.error_description || JSON.stringify(err));
