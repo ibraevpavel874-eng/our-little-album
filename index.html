@@ -68,6 +68,13 @@ button:active{transform:scale(.985)}
 .gallery{grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:15px}
 .card{border:0;border-radius:14px;background:var(--accent-soft);box-shadow:0 5px 18px rgba(30,25,20,.06)}
 .empty{border:1px dashed var(--border);border-radius:16px;padding:50px 18px}
+.moment-tools{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 16px}
+.moment-tools button{width:auto;margin:0;padding:9px 14px}
+.moment-tools span{font-size:11px;color:var(--muted)}
+.card .favorite{position:absolute;left:8px;top:8px;width:32px;height:32px;padding:0;margin:0;border-radius:50%;background:rgba(255,255,255,.9);color:#715e50;font-size:18px;line-height:1}
+.card .favorite.is-favorite{color:#9b5965}
+.card .photo-date{position:absolute;left:8px;bottom:8px;padding:5px 8px;border-radius:8px;background:rgba(20,20,20,.58);color:#fff;font-size:11px}
+@media(max-width:780px){.moment-tools{align-items:flex-start;flex-direction:column}.tabs{width:100%}.tab-btn{flex:1;padding:8px 10px}}
 .settings-item{padding:13px 0;border-bottom:1px solid var(--border)}
 .settings-item:last-child{border-bottom:0}
 .invite-box{font-family:Georgia,serif;color:var(--accent);background:var(--bg);border-color:var(--border)}
@@ -114,8 +121,10 @@ button:active{transform:scale(.985)}
       <div id="daysCounter" class="days-badge" style="margin-top:6px">♡ 0 дней вместе</div>
     </div>
     <div class="tabs">
-      <button id="tabReal" class="tab-btn active" onclick="switchTab('real')">Реальные</button>
-      <button id="tabCartoon" class="tab-btn" onclick="switchTab('cartoon')">Мультяшные</button>
+      <button id="tabReal" class="tab-btn active" onclick="switchTab('real')">Моменты</button>
+      <button id="tabCartoon" class="tab-btn" onclick="switchTab('cartoon')">Стилизация</button>
+      <button id="tabFavorites" class="tab-btn" onclick="switchTab('favorites')">Избранное</button>
+      <button id="tabHistory" class="tab-btn" onclick="switchTab('history')">История</button>
     </div>
     <button class="secondary" style="width:auto;margin:0" onclick="signOut()">Выйти</button>
   </header>
@@ -166,7 +175,8 @@ button:active{transform:scale(.985)}
       </div>
     </aside>
     <main>
-      <div class="album-heading"><div><div class="kicker">PK · OUR LITTLE WORLD</div><h1>История, которую вы создаёте вместе.</h1><p>Маленькие моменты, которые хочется сохранить.</p></div><div class="edition">private collection · for two</div></div>
+      <div class="album-heading"><div><div class="kicker">PK · OUR LITTLE WORLD</div><h1 id="albumTitle">История, которую вы создаёте вместе.</h1><p id="albumSubtitle">Маленькие моменты, которые хочется сохранить.</p></div><div class="edition">private collection · for two</div></div>
+      <div class="moment-tools"><button class="secondary" type="button" onclick="showRandomMoment()">Случайный момент</button><span id="favoriteHint">Избранное сохраняется на этом устройстве.</span></div>
       <div id="gallery" class="gallery"></div>
       <div id="emptyMsg" class="empty hidden">Здесь пока пусто — добавьте первое фото ♡</div>
     </main>
@@ -304,18 +314,50 @@ async function loadPhotos() {
   await renderGallery();
 }
 
+function getFavoriteIds() {
+  try { return JSON.parse(localStorage.getItem('pk_favorite_photos') || '[]'); }
+  catch (_) { return []; }
+}
+function setFavorite(id, enabled) {
+  const ids = new Set(getFavoriteIds());
+  if (enabled) ids.add(id); else ids.delete(id);
+  localStorage.setItem('pk_favorite_photos', JSON.stringify([...ids]));
+  renderGallery();
+}
+function formatPhotoDate(value) {
+  if (!value) return '';
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? '' : date.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' });
+}
 async function renderGallery() {
   gallery.innerHTML = '';
-  const visiblePhotos = currentPhotos.filter(p =>
-    currentTab === 'real' ? Boolean(p.original_path) : Boolean(p.cartoon_path)
-  );
-  emptyMsg.textContent = currentTab === 'real'
-    ? 'Здесь пока пусто — добавьте первое фото.'
-    : 'Здесь пока нет стилизованных фотографий.';
+  const favorites = new Set(getFavoriteIds());
+  let visiblePhotos = currentPhotos.filter(p => {
+    if (currentTab === 'real') return Boolean(p.original_path);
+    if (currentTab === 'cartoon') return Boolean(p.cartoon_path);
+    if (currentTab === 'favorites') return Boolean(p.original_path) && favorites.has(p.id);
+    return Boolean(p.original_path);
+  });
+  if (currentTab === 'history') {
+    visiblePhotos.sort((a, b) => new Date(a.created_at || 0) - new Date(b.created_at || 0));
+  }
+  const titles = {
+    real: ['Наши моменты', 'Оригинальные фотографии, такими, какими вы их сохранили.'],
+    cartoon: ['Стилизация', 'Здесь появятся обработанные версии ваших фотографий.'],
+    favorites: ['Избранное', 'Моменты, к которым хочется возвращаться.'],
+    history: ['История в фотографиях', 'Все ваши моменты в хронологическом порядке.']
+  };
+  albumTitle.textContent = titles[currentTab][0];
+  albumSubtitle.textContent = titles[currentTab][1];
+  const emptyTexts = {
+    real: 'Здесь пока пусто — добавьте первое фото.',
+    cartoon: 'Здесь пока нет стилизованных фотографий.',
+    favorites: 'Вы ещё не добавили фотографии в избранное.',
+    history: 'История начнётся с первой фотографии.'
+  };
+  emptyMsg.textContent = emptyTexts[currentTab];
   emptyMsg.classList.toggle('hidden', visiblePhotos.length > 0);
-  const paths = visiblePhotos
-    .map(p => currentTab === 'real' ? p.original_path : p.cartoon_path)
-    .filter(Boolean);
+  const paths = visiblePhotos.map(p => currentTab === 'cartoon' ? p.cartoon_path : p.original_path).filter(Boolean);
   if (!paths.length) return;
 
   const { data: signed, error } = await sb.storage.from('our-photos').createSignedUrls(paths, 3600);
@@ -325,22 +367,33 @@ async function renderGallery() {
     return;
   }
   const map = {};
-  (signed || []).forEach(item => {
-    if (item.signedUrl && item.path) map[item.path] = item.signedUrl;
-  });
+  (signed || []).forEach(item => { if (item.signedUrl && item.path) map[item.path] = item.signedUrl; });
 
   visiblePhotos.forEach(p => {
-    const path = currentTab === 'real' ? p.original_path : p.cartoon_path;
+    const path = currentTab === 'cartoon' ? p.cartoon_path : p.original_path;
     const url = path ? map[path] : null;
     if (!url) return;
-
     const card = document.createElement('div');
     card.className = 'card';
     const img = document.createElement('img');
     img.src = url;
-    img.alt = currentTab === 'real' ? 'Фотография из вашего альбома' : 'Стилизованная фотография';
+    img.alt = currentTab === 'cartoon' ? 'Стилизованная фотография' : 'Фотография из вашего альбома';
     img.loading = 'lazy';
     img.addEventListener('click', () => openLightbox(url));
+
+    const favorite = document.createElement('button');
+    favorite.className = 'favorite' + (favorites.has(p.id) ? ' is-favorite' : '');
+    favorite.type = 'button';
+    favorite.textContent = favorites.has(p.id) ? '★' : '☆';
+    favorite.setAttribute('aria-label', favorites.has(p.id) ? 'Убрать из избранного' : 'Добавить в избранное');
+    favorite.addEventListener('click', event => {
+      event.stopPropagation();
+      setFavorite(p.id, !favorites.has(p.id));
+    });
+
+    const date = document.createElement('span');
+    date.className = 'photo-date';
+    date.textContent = formatPhotoDate(p.created_at);
 
     const remove = document.createElement('button');
     remove.className = 'del';
@@ -351,20 +404,34 @@ async function renderGallery() {
       event.stopPropagation();
       deletePhoto(p.id, p.original_path || '', p.cartoon_path || '');
     });
-
-    card.append(img, remove);
+    card.append(img, favorite, date, remove);
     gallery.appendChild(card);
   });
-
   if (visiblePhotos.length && !gallery.children.length) {
     emptyMsg.textContent = 'Не удалось открыть фотографии. Попробуйте обновить страницу.';
     emptyMsg.classList.remove('hidden');
   }
 }
+async function showRandomMoment() {
+  const candidates = currentPhotos.filter(p => p.original_path);
+  if (!candidates.length) {
+    uploadMsg.textContent = 'Сначала добавьте фотографии, чтобы открыть случайный момент.';
+    return;
+  }
+  const photo = candidates[Math.floor(Math.random() * candidates.length)];
+  const { data, error } = await sb.storage.from('our-photos').createSignedUrl(photo.original_path, 3600);
+  if (error || !data?.signedUrl) {
+    uploadMsg.textContent = 'Не удалось открыть этот момент. Попробуйте ещё раз.';
+    return;
+  }
+  openLightbox(data.signedUrl);
+}
 function switchTab(tab) {
+  if (!['real','cartoon','favorites','history'].includes(tab)) tab = 'real';
   currentTab = tab;
-  tabReal.classList.toggle('active', tab === 'real');
-  tabCartoon.classList.toggle('active', tab === 'cartoon');
+  for (const [name, id] of Object.entries({real:'tabReal',cartoon:'tabCartoon',favorites:'tabFavorites',history:'tabHistory'})) {
+    document.getElementById(id).classList.toggle('active', tab === name);
+  }
   renderGallery();
 }
 
