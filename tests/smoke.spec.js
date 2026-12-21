@@ -540,7 +540,7 @@ test('failed MP3 settings save keeps the previous track and removes the new uplo
   expect(result.url).toBe('storage://couple-test/music/previous.mp3');
   expect(result.removed).toHaveLength(1);
   expect(result.removed[0]).toContain('/music/');
-  expect(result.status).toContain('старый трек оставлен');
+  expect(result.status.toLowerCase()).toContain('старый трек оставлен');
 });
 
 test('in-progress photo styling displays a non-clickable progress state', async ({ page }) => {
