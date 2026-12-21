@@ -438,6 +438,10 @@ async function saveCoupleExtras() {
   });
   if (error) throw error;
 }
+function getLocalDateInputValue() {
+  const date = new Date();
+  return date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0') + '-' + String(date.getDate()).padStart(2, '0');
+}
 function openExtras(type) {
   activeExtraType = ['notes','capsules','specialDates'].includes(type) ? type : 'notes';
   const config = {
@@ -450,7 +454,7 @@ function openExtras(type) {
   extraText.classList.toggle('hidden', !config.text);
   extraText.placeholder = config.placeholder;
   extraDate.classList.toggle('hidden', !config.date);
-  extraDate.min = activeExtraType === 'capsules' || activeExtraType === 'specialDates' ? new Date().toISOString().slice(0,10) : '';
+  extraDate.min = activeExtraType === 'capsules' || activeExtraType === 'specialDates' ? getLocalDateInputValue() : '';
   extraTitle.placeholder = activeExtraType === 'specialDates' ? 'Название даты' : 'Заголовок';
   extraSaveButton.textContent = config.button;
   extraTitle.value = '';
