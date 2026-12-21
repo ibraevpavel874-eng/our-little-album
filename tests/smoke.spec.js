@@ -203,3 +203,58 @@ test('real AnimeGANv2 ONNX model loads and runs in browser WASM', async ({ page 
   expect(result.outputLength).toBe(512 * 512 * 3);
   expect(result.finite).toBe(true);
 });
+
+
+test('shared notes save to the private couple storage file', async ({ page }) => {
+  await page.goto('/');
+  await page.evaluate(async () => {
+    currentCouple = { id: 'couple-test' };
+    window.__savedExtras = null;
+    sb.storage.from = () => ({
+      download: async () => ({ data: null, error: { statusCode: '404', message: 'Object not found' } }),
+      upload: async (path, blob, options) => {
+        window.__savedExtras = { path, options, content: await blob.text() };
+        return { error: null };
+      }
+    });
+    await loadCoupleExtras();
+    openExtras('notes');
+  });
+  await page.locator('#extraTitle').fill('Для нас');
+  await page.locator('#extraText').fill('Спасибо за этот день.');
+  await page.locator('#extraSaveButton').click();
+  await expect(page.locator('#extrasMessage')).toContainText('Сохранено в общем альбоме');
+  const saved = await page.evaluate(() => window.__savedExtras);
+  expect(saved.path).toBe('couple-test/appdata.json');
+  expect(saved.options.upsert).toBe(true);
+  expect(JSON.parse(saved.content).notes[0].text).toBe('Спасибо за этот день.');
+});
+
+test('time capsule message stays closed in the interface until its date', async ({ page }) => {
+  await page.goto('/');
+  await page.evaluate(async () => {
+    currentCouple = { id: 'couple-test' };
+    window.__savedExtras = null;
+    sb.storage.from = () => ({
+      download: async () => ({ data: null, error: { statusCode: '404', message: 'Object not found' } }),
+      upload: async (path, blob) => {
+        window.__savedExtras = await blob.text();
+        return { error: null };
+      }
+    });
+    await loadCoupleExtras();
+    openExtras('capsules');
+  });
+  await page.locator('#extraTitle').fill('На будущее');
+  await page.locator('#extraText').fill('Открой это позже.');
+  const future = await page.evaluate(() => {
+    const d = new Date();
+    d.setDate(d.getDate() + 10);
+    return [d.getFullYear(), String(d.getMonth()+1).padStart(2,'0'), String(d.getDate()).padStart(2,'0')].join('-');
+  });
+  await page.locator('#extraDate').fill(future);
+  await page.locator('#extraSaveButton').click();
+  await expect(page.locator('.extra-card p')).toContainText('пока запечатано');
+  const saved = await page.evaluate(() => JSON.parse(window.__savedExtras));
+  expect(saved.capsules[0].text).toBe('Открой это позже.');
+});
