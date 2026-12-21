@@ -73,6 +73,7 @@ test('favorites can be added and appear in their own album', async ({ page }) =>
   await page.evaluate(() => switchTab('favorites'));
   await expect(page.locator('.card')).toHaveCount(1);
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('pk_favorite_photos')))).toContain('photo-1');
+  await expect.poll(() => page.evaluate(() => typeof window.__favoritesFile)).toBe('string');
   expect(await page.evaluate(() => JSON.parse(window.__favoritesFile).favorites)).toContain('photo-1');
 });
 
