@@ -567,3 +567,24 @@ test('music rejects insecure external URLs before saving', async ({ page }) => {
   expect(result.url).toBe('');
   expect(result.message).toContain('только HTTPS');
 });
+
+test('membership read failure blocks duplicate couple creation', async ({ page }) => {
+  await page.goto('/');
+  const result = await page.evaluate(async () => {
+    currentUser = { id: 'user-test' };
+    sb.from = () => ({
+      select: () => ({ eq: () => ({ limit: async () => ({ data: null, error: { message: 'permission denied' } }) }) })
+    });
+    await loadCouple();
+    return {
+      blocked: coupleAccessBlocked,
+      coupleVisible: !coupleScreen.classList.contains('hidden'),
+      appHidden: appScreen.classList.contains('hidden'),
+      message: coupleMsg.textContent
+    };
+  });
+  expect(result.blocked).toBe(true);
+  expect(result.coupleVisible).toBe(true);
+  expect(result.appHidden).toBe(true);
+  expect(result.message).toContain('permission denied');
+});
