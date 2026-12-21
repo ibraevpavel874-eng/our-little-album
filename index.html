@@ -769,8 +769,8 @@ async function retryLoadCoupleExtras() {
 }
 function downloadMemoriesBackup() {
   const status = document.getElementById('backupStatus');
-  if (!extrasReady || extrasLoadError) {
-    status.textContent = 'Сначала дождитесь загрузки общих записей. Мы не будем создавать пустую копию.';
+  if (!extrasReady || extrasLoadError || extrasSaving) {
+    status.textContent = 'Дождитесь загрузки и завершения сохранения общих записей. Пустая или неполная копия не создаётся.';
     return;
   }
   const backup = {
