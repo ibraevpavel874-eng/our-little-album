@@ -1,0 +1,557 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Our Little Album ♡</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+  :root {
+    --bg: #fdf2ec;
+    --panel: #fffaf7;
+    --text: #4a3730;
+    --muted: #9c8278;
+    --accent: #d98b7a;
+    --accent-soft: #f3d5cc;
+    --border: #ecd9d0;
+  }
+  body[data-theme="pink"] { --bg:#fff0f4; --panel:#fff8fa; --text:#4d323b; --muted:#a37e8a; --accent:#d9849b; --accent-soft:#f7d4de; --border:#f0d6dd; }
+  body[data-theme="peach"] { --bg:#fdf2ec; --panel:#fffaf7; --text:#4a3730; --muted:#9c8278; --accent:#d98b7a; --accent-soft:#f3d5cc; --border:#ecd9d0; }
+  body[data-theme="coffee"] { --bg:#f4ede6; --panel:#fbf7f2; --text:#3e2f26; --muted:#8c7566; --accent:#a67559; --accent-soft:#e4d2c3; --border:#dfd0c3; }
+  body[data-theme="dark"] { --bg:#211b19; --panel:#2c2421; --text:#f4e9e2; --muted:#b09a90; --accent:#e09a85; --accent-soft:#473630; --border:#3d322e; }
+
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg); color: var(--text); min-height: 100vh; transition: background .3s, color .3s;
+  }
+  .hidden { display: none !important; }
+  .center-wrap { max-width: 420px; margin: 60px auto; padding: 24px; background: var(--panel); border-radius: 24px; border: 1px solid var(--border); box-shadow: 0 10px 30px rgba(0,0,0,.05); }
+  h1, h2 { margin-top: 0; font-weight: 600; }
+  input, button, select {
+    font: inherit; color: inherit; border-radius: 12px; border: 1px solid var(--border);
+    padding: 11px 14px; background: var(--panel); width: 100%; margin-bottom: 10px;
+  }
+  button { cursor: pointer; background: var(--accent); color: #fff; border: none; font-weight: 500; transition: opacity .2s; }
+  button:hover { opacity: .92; }
+  button.secondary { background: var(--accent-soft); color: var(--text); }
+  .row { display: flex; gap: 10px; }
+  .row > * { flex: 1; }
+
+  header {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    max-width: 1100px; margin: 0 auto; padding: 18px 20px;
+  }
+  .brand { font-size: 22px; font-weight: 700; letter-spacing: -.3px; }
+  .days-badge {
+    display: inline-flex; align-items: center; gap: 6px; padding: 6px 14px;
+    background: var(--panel); border: 1px solid var(--border); border-radius: 999px; font-size: 14px; color: var(--accent);
+  }
+  .tabs { display: flex; gap: 8px; }
+  .tab-btn { width: auto; padding: 8px 16px; background: var(--panel); color: var(--muted); border: 1px solid var(--border); }
+  .tab-btn.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+
+  .layout {
+    max-width: 1100px; margin: 0 auto; padding: 0 20px 40px;
+    display: grid; grid-template-columns: 280px 1fr; gap: 22px;
+  }
+  @media (max-width: 780px) {
+    .layout { grid-template-columns: 1fr; }
+    header { flex-wrap: wrap; }
+  }
+  .panel { background: var(--panel); border: 1px solid var(--border); border-radius: 20px; padding: 18px; }
+  .gallery {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 14px;
+  }
+  .card {
+    position: relative; border-radius: 16px; overflow: hidden; background: var(--panel);
+    border: 1px solid var(--border); aspect-ratio: 1/1;
+  }
+  .card img { width: 100%; height: 100%; object-fit: cover; display: block; cursor: pointer; transition: transform .25s; }
+  .card:hover img { transform: scale(1.03); }
+  .card .del {
+    position: absolute; top: 8px; right: 8px; width: 30px; height: 30px; padding: 0;
+    border-radius: 50%; background: rgba(0,0,0,.55); color: #fff; font-size: 14px; margin: 0;
+  }
+  .empty { color: var(--muted); text-align: center; padding: 40px 10px; }
+
+  .settings-item { margin-bottom: 14px; }
+  .settings-item label { display: block; font-size: 13px; color: var(--muted); margin-bottom: 6px; }
+  .swatches { display: flex; gap: 8px; }
+  .swatch { width: 34px; height: 34px; border-radius: 50%; border: 2px solid var(--border); padding: 0; margin: 0; }
+  .swatch.active { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .invite-box {
+    font-family: monospace; font-size: 18px; text-align: center; letter-spacing: 3px;
+    background: var(--bg); padding: 10px; border-radius: 12px; border: 1px dashed var(--border); margin-bottom: 10px;
+  }
+  .upload-btn { position: relative; overflow: hidden; text-align: center; }
+  .upload-btn input { position: absolute; inset: 0; opacity: 0; cursor: pointer; margin: 0; }
+
+  .lightbox {
+    position: fixed; inset: 0; background: rgba(0,0,0,.88); display: flex; align-items: center; justify-content: center; z-index: 999; padding: 20px;
+  }
+  .lightbox img { max-width: 100%; max-height: 90vh; border-radius: 14px; }
+</style>
+</head>
+<body data-theme="peach">
+
+<div id="authScreen" class="center-wrap">
+  <h1>Our Little Album ♡</h1>
+  <p style="color:var(--muted);margin-top:-8px">Тёплое место только для вас двоих</p>
+  <input id="authEmail" type="email" placeholder="Email">
+  <input id="authPass" type="password" placeholder="Пароль (минимум 6 символов)">
+  <div class="row">
+    <button onclick="signIn()">Войти</button>
+    <button class="secondary" onclick="signUp()">Регистрация</button>
+  </div>
+  <div id="authMsg" style="color:var(--accent);font-size:14px;margin-top:8px"></div>
+</div>
+
+<div id="coupleScreen" class="center-wrap hidden">
+  <h2>Ваша пара</h2>
+  <p style="color:var(--muted)">Создайте пару и отправьте код девушке, либо введите её код.</p>
+  <input id="coupleName" placeholder="Название (например, Наша история)">
+  <input id="startDate" type="date">
+  <button onclick="createCouple()">Создать пару</button>
+  <hr style="border:none;border-top:1px solid var(--border);margin:18px 0">
+  <input id="joinCode" placeholder="Код приглашения (6 символов)">
+  <button class="secondary" onclick="joinCouple()">Войти по коду</button>
+  <div id="coupleMsg" style="color:var(--accent);font-size:14px;margin-top:8px"></div>
+</div>
+
+<div id="appScreen" class="hidden">
+  <header>
+    <div>
+      <div class="brand">Our Little Album ♡</div>
+      <div id="daysCounter" class="days-badge" style="margin-top:6px">♡ 0 дней вместе</div>
+    </div>
+    <div class="tabs">
+      <button id="tabReal" class="tab-btn active" onclick="switchTab('real')">Реальные</button>
+      <button id="tabCartoon" class="tab-btn" onclick="switchTab('cartoon')">Мультяшные</button>
+    </div>
+    <div style="display:flex;gap:8px;width:auto">
+      <button class="secondary" style="width:auto" onclick="signOut()">Выйти</button>
+    </div>
+  </header>
+
+  <div class="layout">
+    <aside class="panel">
+      <h3 style="margin-top:0">Настройки</h3>
+
+      <div class="settings-item">
+        <label>Палитра</label>
+        <div class="swatches">
+          <button class="swatch" style="background:#fdf2ec" onclick="setTheme('peach')" title="Персик"></button>
+          <button class="swatch" style="background:#fff0f4" onclick="setTheme('pink')" title="Розовый"></button>
+          <button class="swatch" style="background:#f4ede6" onclick="setTheme('coffee')" title="Кофе"></button>
+          <button class="swatch" style="background:#211b19" onclick="setTheme('dark')" title="Тёмная"></button>
+        </div>
+      </div>
+
+      <div class="settings-item">
+        <label>Дата начала отношений</label>
+        <input id="settingsStartDate" type="date" onchange="updateStartDate(this.value)">
+      </div>
+
+      <div class="settings-item">
+        <label>Музыка</label>
+        <div class="row" style="align-items:center">
+          <button id="musicToggle" class="secondary" style="margin:0" onclick="toggleMusic()">Включить</button>
+        </div>
+      </div>
+
+      <div class="settings-item">
+        <label>Громкость: <span id="volLabel">70</span>%</label>
+        <input id="volumeSlider" type="range" min="0" max="100" value="70" oninput="setVolume(this.value)">
+      </div>
+
+      <div class="settings-item">
+        <label>Код для девушки</label>
+        <div id="inviteCodeBox" class="invite-box">------</div>
+        <button class="secondary" onclick="copyInvite()">Скопировать код</button>
+      </div>
+
+      <div class="settings-item">
+        <label>Добавить фото</label>
+        <div class="upload-btn">
+          <button style="width:100%">+ Загрузить фото</button>
+          <input type="file" accept="image/*" multiple onchange="handleUpload(event)">
+        </div>
+        <div id="uploadMsg" style="font-size:13px;color:var(--muted);margin-top:6px"></div>
+      </div>
+    </aside>
+
+    <main>
+      <div id="gallery" class="gallery"></div>
+      <div id="emptyMsg" class="empty hidden">Здесь пока пусто — добавьте первое фото ♡</div>
+    </main>
+  </div>
+</div>
+
+<div id="lightbox" class="lightbox hidden" onclick="closeLightbox()">
+  <img id="lightboxImg" src="" alt="">
+</div>
+
+<script>
+const SUPABASE_URL = "https://hqaegunwygeuptmcelvs.supabase.co";
+const SUPABASE_ANON_KEY = "sb_publishable_bPzJTfSB6gndYrYO5GJdug_eQP0znHq";
+
+const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+let currentUser = null;
+let currentCouple = null;
+let currentPhotos = [];
+let currentTab = 'real';
+let musicCtx = null, musicGain = null, musicTimer = null;
+let musicPlaying = false;
+
+async function signUp() {
+  const email = authEmail.value.trim();
+  const password = authPass.value;
+  if (!email || password.length < 6) return authMsg.textContent = "Проверьте email и пароль (от 6 символов)";
+  const { data, error } = await sb.auth.signUp({ email, password });
+  if (error) return authMsg.textContent = error.message;
+  authMsg.textContent = "Аккаунт создан! Входим...";
+  await checkSession();
+}
+
+async function signIn() {
+  const email = authEmail.value.trim();
+  const password = authPass.value;
+  const { error } = await sb.auth.signInWithPassword({ email, password });
+  if (error) return authMsg.textContent = error.message;
+  await checkSession();
+}
+
+async function signOut() {
+  await sb.auth.signOut();
+  location.reload();
+}
+
+async function checkSession() {
+  const { data: { session } } = await sb.auth.getSession();
+  if (!session) {
+    authScreen.classList.remove('hidden');
+    coupleScreen.classList.add('hidden');
+    appScreen.classList.add('hidden');
+    return;
+  }
+  currentUser = session.user;
+  authScreen.classList.add('hidden');
+  await loadCouple();
+}
+
+async function loadCouple() {
+  const { data: members, error } = await sb
+    .from('couple_members')
+    .select('couple_id')
+    .eq('user_id', currentUser.id)
+    .limit(1);
+
+  if (error || !members || members.length === 0) {
+    coupleScreen.classList.remove('hidden');
+    appScreen.classList.add('hidden');
+    return;
+  }
+
+  const coupleId = members[0].couple_id;
+  const { data: couple } = await sb
+    .from('couples')
+    .select('*')
+    .eq('id', coupleId)
+    .single();
+
+  currentCouple = couple;
+  coupleScreen.classList.add('hidden');
+  appScreen.classList.remove('hidden');
+  await initApp();
+}
+
+async function createCouple() {
+  const name = coupleName.value.trim() || "Our Little Album";
+  const start_date = startDate.value || new Date().toISOString().slice(0,10);
+
+  const { data: couple, error } = await sb
+    .from('couples')
+    .insert({ name, start_date, created_by: currentUser.id })
+    .select()
+    .single();
+
+  if (error) return coupleMsg.textContent = error.message;
+
+  await sb.from('couple_members').insert({
+    couple_id: couple.id,
+    user_id: currentUser.id,
+    role: 'owner'
+  });
+
+  await loadCouple();
+}
+
+async function joinCouple() {
+  const code = joinCode.value.trim();
+  if (!code) return coupleMsg.textContent = "Введите код";
+  const { error } = await sb.rpc('join_couple_by_code', { p_code: code });
+  if (error) return coupleMsg.textContent = error.message || "Код не найден";
+  await loadCouple();
+}
+
+async function initApp() {
+  if (!currentCouple) return;
+  inviteCodeBox.textContent = currentCouple.invite_code || '------';
+  settingsStartDate.value = currentCouple.start_date || '';
+  updateDaysCounter();
+  await loadSettings();
+  await loadPhotos();
+}
+
+function updateDaysCounter() {
+  const sd = currentCouple?.start_date;
+  if (!sd) return daysCounter.textContent = "♡ 0 дней вместе";
+  const diff = Math.floor((Date.now() - new Date(sd).getTime()) / 86400000);
+  const days = Math.max(0, diff);
+  daysCounter.textContent = `♡ ${days} ${pluralDays(days)} вместе`;
+}
+
+function pluralDays(n) {
+  const mod10 = n % 10, mod100 = n % 100;
+  if (mod10 === 1 && mod100 !== 11) return "день";
+  if ([2,3,4].includes(mod10) && ![12,13,14].includes(mod100)) return "дня";
+  return "дней";
+}
+
+async function updateStartDate(val) {
+  if (!val || !currentCouple) return;
+  await sb.from('couples').update({ start_date: val }).eq('id', currentCouple.id);
+  currentCouple.start_date = val;
+  updateDaysCounter();
+}
+
+function copyInvite() {
+  navigator.clipboard?.writeText(currentCouple.invite_code || '');
+}
+
+async function loadSettings() {
+  const { data } = await sb
+    .from('app_settings')
+    .select('*')
+    .eq('couple_id', currentCouple.id)
+    .limit(1);
+
+  const s = data && data[0];
+  if (s) {
+    setTheme(s.theme || 'peach', false);
+    volumeSlider.value = s.volume ?? 70;
+    volLabel.textContent = volumeSlider.value;
+  } else {
+    await sb.from('app_settings').insert({
+      couple_id: currentCouple.id,
+      theme: 'peach',
+      music_enabled: false,
+      volume: 70
+    });
+  }
+}
+
+async function saveSettings(patch) {
+  if (!currentCouple) return;
+  const { data } = await sb
+    .from('app_settings')
+    .select('id')
+    .eq('couple_id', currentCouple.id)
+    .limit(1);
+  if (data && data[0]) {
+    await sb.from('app_settings').update(patch).eq('id', data[0].id);
+  }
+}
+
+async function setTheme(theme, save = true) {
+  document.body.setAttribute('data-theme', theme);
+  if (save) await saveSettings({ theme });
+}
+
+async function loadPhotos() {
+  const { data, error } = await sb
+    .from('photos')
+    .select('*')
+    .eq('couple_id', currentCouple.id)
+    .order('created_at', { ascending: false });
+
+  if (error || !data) return;
+  currentPhotos = data;
+  await renderGallery();
+}
+
+async function renderGallery() {
+  const list = currentPhotos;
+  gallery.innerHTML = '';
+  emptyMsg.classList.toggle('hidden', list.length > 0);
+
+  const paths = [];
+  list.forEach(p => {
+    if (p.original_path) paths.push(p.original_path);
+    if (p.cartoon_path) paths.push(p.cartoon_path);
+  });
+  if (!paths.length) return;
+
+  const { data: signed } = await sb.storage.from('our-photos').createSignedUrls(paths, 3600);
+  const urlMap = {};
+  (signed || []).forEach(item => { if (item.signedUrl && item.path) urlMap[item.path] = item.signedUrl; });
+
+  list.forEach(p => {
+    const path = currentTab === 'real' ? p.original_path : p.cartoon_path;
+    const url = path ? urlMap[path] : null;
+    if (!url) return;
+
+    const div = document.createElement('div');
+    div.className = 'card';
+    div.innerHTML = `
+      <img src="${url}" onclick="openLightbox('${url}')">
+      <button class="del" onclick="deletePhoto('${p.id}', '${p.original_path || ''}', '${p.cartoon_path || ''}')">✕</button>
+    `;
+    gallery.appendChild(div);
+  });
+}
+
+function switchTab(tab) {
+  currentTab = tab;
+  tabReal.classList.toggle('active', tab === 'real');
+  tabCartoon.classList.toggle('active', tab === 'cartoon');
+  renderGallery();
+}
+
+async function handleUpload(e) {
+  const files = Array.from(e.target.files || []);
+  if (!files.length) return;
+  uploadMsg.textContent = "Загружаем...";
+
+  for (const file of files) {
+    try {
+      const fileId = crypto.randomUUID ? crypto.randomUUID() : Date.now() + Math.random();
+      const origPath = `${currentCouple.id}/orig_${fileId}.jpg`;
+      const cartPath = `${currentCouple.id}/cartoon_${fileId}.jpg`;
+
+      await sb.storage.from('our-photos').upload(origPath, file);
+
+      const cartoonBlob = await makeCartoon(file);
+      await sb.storage.from('our-photos').upload(cartPath, cartoonBlob);
+
+      await sb.from('photos').insert({
+        couple_id: currentCouple.id,
+        uploaded_by: currentUser.id,
+        original_path: origPath,
+        cartoon_path: cartPath,
+        cartoon_style: 'soft',
+        processing_status: 'done'
+      });
+    } catch (err) {
+      console.error(err);
+      uploadMsg.textContent = "Ошибка загрузки: " + err.message;
+      return;
+    }
+  }
+  uploadMsg.textContent = "Готово ♡";
+  e.target.value = '';
+  await loadPhotos();
+}
+
+function makeCartoon(file) {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      const maxSize = 1024;
+      let w = img.width, h = img.height;
+      if (Math.max(w, h) > maxSize) {
+        const scale = maxSize / Math.max(w, h);
+        w = Math.round(w * scale);
+        h = Math.round(h * scale);
+      }
+      const canvas = document.createElement('canvas');
+      canvas.width = w; canvas.height = h;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(img, 0, 0, w, h);
+
+      const imgData = ctx.getImageData(0, 0, w, h);
+      const d = imgData.data;
+      for (let i = 0; i < d.length; i += 4) {
+        let r = d[i], g = d[i+1], b = d[i+2];
+        r = Math.round(r / 32) * 32;
+        g = Math.round(g / 32) * 32;
+        b = Math.round(b / 32) * 32;
+        r = Math.min(255, r + 18);
+        g = Math.min(255, g + 8);
+        b = Math.min(255, b + 4);
+        d[i] = r; d[i+1] = g; d[i+2] = b;
+      }
+      ctx.putImageData(imgData, 0, 0);
+      canvas.toBlob(blob => resolve(blob), 'image/jpeg', 0.88);
+    };
+    img.src = URL.createObjectURL(file);
+  });
+}
+
+async function deletePhoto(id, origPath, cartPath) {
+  const paths = [origPath, cartPath].filter(Boolean);
+  if (paths.length) await sb.storage.from('our-photos').remove(paths);
+  await sb.from('photos').delete().eq('id', id);
+  await loadPhotos();
+}
+
+function openLightbox(url) {
+  lightboxImg.src = url;
+  lightbox.classList.remove('hidden');
+}
+function closeLightbox() {
+  lightbox.classList.add('hidden');
+}
+
+function initMusic() {
+  if (musicCtx) return;
+  musicCtx = new (window.AudioContext || window.webkitAudioContext)();
+  musicGain = musicCtx.createGain();
+  musicGain.gain.value = volumeSlider.value / 100 * 0.15;
+  musicGain.connect(musicCtx.destination);
+}
+
+function playNote(freq, when, dur = 1.2) {
+  const osc = musicCtx.createOscillator();
+  const g = musicCtx.createGain();
+  osc.type = 'sine';
+  osc.frequency.value = freq;
+  g.gain.setValueAtTime(0.001, when);
+  g.gain.exponentialRampToValueAtTime(0.25, when + 0.05);
+  g.gain.exponentialRampToValueAtTime(0.0001, when + dur);
+  osc.connect(g); g.connect(musicGain);
+  osc.start(when); osc.stop(when + dur + 0.05);
+}
+
+const melody = [392.00, 440.00, 493.88, 523.25, 493.88, 440.00, 392.00, 329.63];
+
+function scheduleMusic() {
+  if (!musicPlaying) return;
+  const now = musicCtx.currentTime + 0.1;
+  melody.forEach((f, i) => playNote(f, now + i * 0.65, 1.1));
+  musicTimer = setTimeout(scheduleMusic, melody.length * 650);
+}
+
+async function toggleMusic() {
+  initMusic();
+  if (musicCtx.state === 'suspended') await musicCtx.resume();
+  musicPlaying = !musicPlaying;
+  musicToggle.textContent = musicPlaying ? "Пауза" : "Включить";
+  if (musicPlaying) scheduleMusic();
+  else clearTimeout(musicTimer);
+  await saveSettings({ music_enabled: musicPlaying });
+}
+
+async function setVolume(v) {
+  volLabel.textContent = v;
+  if (musicGain) musicGain.gain.value = (v / 100) * 0.15;
+  await saveSettings({ volume: Number(v) });
+}
+
+checkSession();
+sb.auth.onAuthStateChange(() => checkSession());
+</script>
+</body>
+</html>
