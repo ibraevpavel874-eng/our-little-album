@@ -329,6 +329,7 @@ let coupleAccessBlocked = false;
 let coupleExtras = { notes: [], capsules: [], specialDates: [], timeline: [], favorites: [] };
 let activeExtraType = 'notes';
 let extrasLoadError = '';
+let extrasReady = false;
 let extrasSaving = false;
 let postcardRenderToken = 0;
 let postcardReady = false;
@@ -703,6 +704,8 @@ async function loadPhotos() {
 }
 
 async function loadCoupleExtras() {
+  extrasReady = false;
+  coupleExtras = { notes: [], capsules: [], specialDates: [], timeline: [], favorites: [] };
   const path = currentCouple.id + '/appdata.json';
   const { data, error } = await sb.storage.from('our-photos').download(path);
   if (error) {
@@ -711,6 +714,7 @@ async function loadCoupleExtras() {
     if (status === '404' || error.error === 'not_found' || message.includes('not found') || message.includes('does not exist')) {
       coupleExtras = { notes: [], capsules: [], specialDates: [], timeline: [], favorites: [] };
       extrasLoadError = '';
+      extrasReady = true;
       return;
     }
     throw error;
@@ -724,6 +728,7 @@ async function loadCoupleExtras() {
     favorites: Array.isArray(parsed.favorites) ? parsed.favorites.filter(id => typeof id === 'string') : []
   };
   extrasLoadError = '';
+  extrasReady = true;
 }
 async function retryLoadCoupleExtras() {
   const button = document.getElementById('extrasRetryButton');
@@ -745,7 +750,7 @@ async function retryLoadCoupleExtras() {
   }
 }
 async function saveCoupleExtras() {
-  if (extrasLoadError) throw new Error('Сначала восстановите загрузку сохранённых записей. Старые данные не изменены.');
+  if (extrasLoadError || !extrasReady) throw new Error('Сначала дождитесь успешной загрузки сохранённых записей. Старые данные не изменены.');
   if (!currentCouple?.id) throw new Error('Не найдена ваша пара.');
   const path = currentCouple.id + '/appdata.json';
   const blob = new Blob([JSON.stringify(coupleExtras)], { type: 'application/json' });
@@ -803,8 +808,10 @@ function openExtras(type) {
   extraTitle.value = '';
   extraText.value = '';
   extraDate.value = '';
-  extrasMessage.textContent = extrasLoadError ? 'Не удалось загрузить сохранённые записи: ' + extrasLoadError + '. Сохранение временно отключено, чтобы не потерять старые записи.' : '';
-  extraSaveButton.disabled = Boolean(extrasLoadError);
+  extrasMessage.textContent = extrasLoadError
+    ? 'Не удалось загрузить сохранённые записи: ' + extrasLoadError + '. Сохранение временно отключено, чтобы не потерять старые записи.'
+    : !extrasReady ? 'Загружаем ваши общие записи…' : '';
+  extraSaveButton.disabled = Boolean(extrasLoadError) || !extrasReady;
   const retryButton = document.getElementById('extrasRetryButton');
   retryButton.classList.toggle('hidden', !extrasLoadError);
   extrasModal.classList.remove('hidden');
@@ -817,6 +824,13 @@ function closeExtras(event) {
 function renderExtras() {
   updateNextSpecialDate();
   extrasList.innerHTML = '';
+  if (!extrasReady && !extrasLoadError) {
+    const loading = document.createElement('p');
+    loading.className = 'empty';
+    loading.textContent = 'Загружаем ваши общие записи…';
+    extrasList.appendChild(loading);
+    return;
+  }
   if (extrasLoadError) {
     const warning = document.createElement('p');
     warning.className = 'empty';
@@ -883,8 +897,8 @@ function renderExtras() {
   });
 }
 async function saveExtra() {
-  if (extrasSaving || extrasLoadError) {
-    extrasMessage.textContent = 'Сначала успешно загрузите сохранённые записи.';
+  if (extrasSaving || extrasLoadError || !extrasReady) {
+    extrasMessage.textContent = 'Сначала дождитесь успешной загрузки сохранённых записей.';
     return;
   }
   const title = extraTitle.value.trim();
@@ -915,7 +929,7 @@ async function saveExtra() {
   }
 }
 async function removeExtra(id) {
-  if (extrasSaving || extrasLoadError) return;
+  if (extrasSaving || extrasLoadError || !extrasReady) return;
   const type = activeExtraType;
   const items = coupleExtras[type];
   const index = items.findIndex(item => item.id === id);
@@ -952,8 +966,8 @@ async function setFavorite(id, enabled) {
   const previousShared = [...(coupleExtras.favorites || [])];
   coupleExtras.favorites = next;
   await renderGallery();
-  if (extrasLoadError) {
-    uploadMsg.textContent = 'Избранное сохранено только на этом устройстве: общие записи пока недоступны.';
+  if (extrasLoadError || !extrasReady) {
+    uploadMsg.textContent = 'Избранное пока сохранено только на этом устройстве. Общие записи ещё загружаются или недоступны.';
     return;
   }
   try {
@@ -1464,7 +1478,7 @@ async function handleMusicUpload(event) {
     musicFileStatus.textContent = 'Сначала создайте пару.';
     return;
   }
-  const isMp3 = file.name.toLowerCase().endsWith('.mp3') && (!file.type || ['audio/mpeg','audio/mp3','audio/x-mpeg'].includes(file.type));
+  const isMp3 = file.name.toLowerCase().endsWith('.mp3') && (!file.type || ['audio/mpeg','audio/mp3','audio/x-mpeg','application/octet-stream'].includes(file.type));
   if (!isMp3) {
     musicFileStatus.textContent = 'Поддерживаются только файлы MP3.';
     event.target.value = '';
