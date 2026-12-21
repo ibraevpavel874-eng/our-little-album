@@ -154,10 +154,19 @@ test('upload keeps the original and stores a separate AnimeGANv2 result', async 
       })
     });
   });
-  await page.locator('#appScreen input[type=file]').setInputFiles({
-    name: 'tiny.png',
-    mimeType: 'image/png',
-    buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/lS8AAAAASUVORK5CYII=', 'base64')
+  await page.evaluate(async () => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 64;
+    canvas.height = 64;
+    const context = canvas.getContext('2d');
+    context.fillStyle = '#d7a58d';
+    context.fillRect(0, 0, 64, 64);
+    const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+    const input = document.querySelector('#appScreen input[type=file]');
+    const transfer = new DataTransfer();
+    transfer.items.add(new File([blob], 'tiny.png', { type: 'image/png' }));
+    input.files = transfer.files;
+    input.dispatchEvent(new Event('change', { bubbles: true }));
   });
   await expect(page.locator('#uploadMsg')).toContainText('аниме-версии созданы', { timeout: 30000 });
   const result = await page.evaluate(() => ({ photos: currentPhotos, status: uploadMsg.textContent, uploaded: window.__uploaded, updated: window.__updated }));
