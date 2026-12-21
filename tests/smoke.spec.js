@@ -493,5 +493,7 @@ test('photo upload stores one original and does not start image processing', asy
   expect(result.uploads[0].type).toBe('image/jpeg');
   expect(result.rows).toHaveLength(1);
   expect(result.rows[0].original_path).toBe(result.uploads[0].path);
-  expect(result.rows[0].cartoon_path).toBeUndefined();
+  expect(result.rows[0].cartoon_path).toBeNull();
+  expect(result.rows[0].cartoon_style).toBeNull();
+  expect(result.rows[0].processing_status).toBe('done');
 });
