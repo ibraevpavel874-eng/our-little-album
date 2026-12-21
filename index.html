@@ -1044,12 +1044,12 @@ async function setFavorite(id, enabled) {
   localStorage.setItem('pk_favorite_photos', JSON.stringify(next));
   const previousShared = [...(coupleExtras.favorites || [])];
   coupleExtras.favorites = next;
+  if (!extrasLoadError && extrasReady) extrasSaving = true;
   await renderGallery();
   if (extrasLoadError || !extrasReady) {
     uploadMsg.textContent = 'Избранное пока сохранено только на этом устройстве. Общие записи ещё загружаются или недоступны.';
     return;
   }
-  extrasSaving = true;
   try {
     await saveCoupleExtras();
     uploadMsg.textContent = 'Избранное обновлено для вашего общего альбома.';
