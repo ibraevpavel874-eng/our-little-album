@@ -658,3 +658,23 @@ test('favorite changes during initial shared-data loading never overwrite existi
   expect(result.writes).toBe(0);
   expect(result.local).toContain('photo-during-load');
 });
+
+test('shared memories can be exported as a local backup after loading', async ({ page }) => {
+  await page.goto('/');
+  await page.evaluate(() => {
+    extrasReady = true;
+    extrasLoadError = '';
+    coupleExtras = {
+      notes: [{ id:'n1', title:'Записка', text:'Текст' }],
+      capsules: [{ id:'c1', title:'Позже', text:'Послание', date:'2030-01-01' }],
+      specialDates: [{ id:'d1', title:'Дата', date:'2030-02-01' }],
+      timeline: [{ id:'t1', title:'Событие', text:'История', date:'2024-01-01' }],
+      favorites: ['photo-1']
+    };
+  });
+  const downloadPromise = page.waitForEvent('download');
+  await page.evaluate(() => downloadMemoriesBackup());
+  const download = await downloadPromise;
+  expect(download.suggestedFilename()).toMatch(/^PK-memories-\d{4}-\d{2}-\d{2}\.json$/);
+  await expect(page.locator('#backupStatus')).toContainText('Фотографии и MP3 в этот файл не входят');
+});
