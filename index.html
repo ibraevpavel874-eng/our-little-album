@@ -206,8 +206,18 @@ async function signUp() {
   await checkSession();
 }
 async function signIn() {
-  const { error } = await sb.auth.signInWithPassword({ email: authEmail.value.trim(), password: authPass.value });
-  if (error) return authMsg.textContent = error.message;
+  const email = authEmail.value.trim();
+  const password = authPass.value;
+  if (!email || !password) {
+    authMsg.textContent = 'Введите email и пароль.';
+    return;
+  }
+  authMsg.textContent = 'Входим…';
+  const { error } = await sb.auth.signInWithPassword({ email, password });
+  if (error) {
+    authMsg.textContent = error.message;
+    return;
+  }
   await checkSession();
 }
 async function signOut() { stopMusic(); await sb.auth.signOut(); location.reload(); }
@@ -242,9 +252,18 @@ async function loadCouple() {
 async function createCouple() {
   const name = coupleName.value.trim() || "Our Little Album";
   const start_date = startDate.value || new Date().toISOString().slice(0,10);
+  coupleMsg.textContent = 'Создаём вашу пару…';
   const { data: couple, error } = await sb.from('couples').insert({ name, start_date, created_by: currentUser.id }).select().single();
-  if (error) return coupleMsg.textContent = error.message;
-  await sb.from('couple_members').insert({ couple_id: couple.id, user_id: currentUser.id, role: 'owner' });
+  if (error || !couple) {
+    coupleMsg.textContent = error?.message || 'Не удалось создать пару.';
+    return;
+  }
+  const { error: memberError } = await sb.from('couple_members').insert({ couple_id: couple.id, user_id: currentUser.id, role: 'owner' });
+  if (memberError) {
+    await sb.from('couples').delete().eq('id', couple.id);
+    coupleMsg.textContent = 'Пара не создана: ' + memberError.message;
+    return;
+  }
   await loadCouple();
 }
 
@@ -318,7 +337,12 @@ async function setTheme(theme, save = true) {
 }
 
 async function loadPhotos() {
-  const { data } = await sb.from('photos').select('*').eq('couple_id', currentCouple.id).order('created_at', { ascending: false });
+  const { data, error } = await sb.from('photos').select('*').eq('couple_id', currentCouple.id).order('created_at', { ascending: false });
+  if (error) {
+    emptyMsg.textContent = 'Не удалось загрузить фотографии: ' + error.message;
+    emptyMsg.classList.remove('hidden');
+    return;
+  }
   currentPhotos = data || [];
   await renderGallery();
 }
