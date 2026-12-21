@@ -120,6 +120,15 @@ button:active{transform:scale(.985)}
 .music-progress-row span{min-width:34px;text-align:right;font-size:10px;color:var(--muted);font-variant-numeric:tabular-nums}
 button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 button:disabled{opacity:.55;cursor:not-allowed;transform:none}
+.next-date-card{display:grid;gap:5px;margin:0 0 16px;padding:15px 17px;border:1px solid var(--border);border-radius:15px;background:linear-gradient(115deg,var(--bg),var(--panel))}
+.next-date-kicker{font-size:9px;letter-spacing:.16em;color:var(--accent);font-weight:700}
+.next-date-card strong{font:500 19px Georgia,serif;color:var(--text)}
+.next-date-card small{font-size:11px;color:var(--muted)}
+.card{transition:transform .22s ease,box-shadow .22s ease}
+.card:hover{transform:translateY(-3px);box-shadow:0 12px 28px rgba(30,25,20,.12)}
+.card img{transition:transform .35s ease}
+.card:hover img{transform:scale(1.025)}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
 .settings-item:last-child{border-bottom:0}
 .invite-box{font-family:Georgia,serif;color:var(--accent);background:var(--bg);border-color:var(--border)}
 .upload-btn{border-radius:12px}
@@ -128,7 +137,7 @@ button:disabled{opacity:.55;cursor:not-allowed;transform:none}
 .album-heading h1{font-size:clamp(27px,4vw,38px);line-height:1.12;margin:0 0 7px}
 .album-heading p{color:var(--muted);font-size:13px;margin:0}
 .album-heading .edition{font:italic 13px Georgia,serif;color:var(--muted);white-space:nowrap}
-@media(max-width:780px){header{padding:17px 15px}.layout{grid-template-columns:1fr;padding:0 14px 36px;gap:14px}.layout>.panel{padding:14px}main{padding:17px;min-height:360px}.gallery{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.center-wrap{margin:5vh 14px;padding:25px}.album-heading{align-items:flex-start;flex-direction:column}.album-heading .edition{white-space:normal}}
+@media(max-width:780px){header{padding:17px 15px}.layout{grid-template-columns:1fr;padding:0 14px 36px;gap:14px}.layout>.panel{padding:14px}main{order:1;padding:17px;min-height:360px}.layout>.panel{order:2}.gallery{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.center-wrap{margin:5vh 14px;padding:25px}.album-heading{align-items:flex-start;flex-direction:column}.album-heading .edition{white-space:normal}}
 
 </style>
 </head>
@@ -245,6 +254,11 @@ button:disabled{opacity:.55;cursor:not-allowed;transform:none}
     </aside>
     <main>
       <div class="album-heading"><div><div class="kicker">PK · OUR LITTLE WORLD</div><h1 id="albumTitle">История, которую вы создаёте вместе.</h1><p id="albumSubtitle">Маленькие моменты, которые хочется сохранить.</p></div><div class="edition">private collection · for two</div></div>
+      <div id="nextDateCard" class="next-date-card hidden" aria-live="polite">
+        <span class="next-date-kicker">СЛЕДУЮЩИЙ ОСОБЕННЫЙ ДЕНЬ</span>
+        <strong id="nextDateTitle"></strong>
+        <small id="nextDateMeta"></small>
+      </div>
       <div class="moment-tools"><div class="moment-actions"><button class="secondary" type="button" onclick="showRandomMoment()">Случайный момент</button><button class="secondary" type="button" onclick="showThisDay()">Этот день в истории</button><button class="secondary" type="button" onclick="openPostcard()">Создать открытку</button></div><span id="favoriteHint">Только ваши настоящие фотографии. Они хранятся в закрытом альбоме и открываются по защищённым временным ссылкам.</span></div>
       <div id="gallery" class="gallery"></div>
       <div id="emptyMsg" class="empty hidden">Здесь пока пусто — добавьте первое фото ♡</div>
@@ -436,6 +450,7 @@ async function initApp() {
   await loadPhotos();
   try { await loadCoupleExtras(); }
   catch (error) { extrasLoadError = error.message || 'не удалось загрузить данные'; console.warn('PK extras:', error); }
+  updateNextSpecialDate();
   await renderGallery();
 }
 
@@ -744,6 +759,31 @@ function getLocalDateInputValue() {
   const date = new Date();
   return date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0') + '-' + String(date.getDate()).padStart(2, '0');
 }
+function updateNextSpecialDate() {
+  const card = document.getElementById('nextDateCard');
+  if (!card) return;
+  if (extrasLoadError || !Array.isArray(coupleExtras.specialDates)) {
+    card.classList.add('hidden');
+    return;
+  }
+  const today = getLocalDateInputValue();
+  const next = [...coupleExtras.specialDates]
+    .filter(item => item.date && item.date >= today)
+    .sort((a, b) => a.date.localeCompare(b.date))[0];
+  if (!next) {
+    card.classList.add('hidden');
+    return;
+  }
+  const [year, month, day] = next.date.split('-').map(Number);
+  const target = Date.UTC(year, month - 1, day);
+  const nowParts = today.split('-').map(Number);
+  const todayUtc = Date.UTC(nowParts[0], nowParts[1] - 1, nowParts[2]);
+  const remaining = Math.max(0, Math.round((target - todayUtc) / 86400000));
+  document.getElementById('nextDateTitle').textContent = next.title || 'Особенный день';
+  const word = remaining === 1 ? 'день' : remaining >= 2 && remaining <= 4 ? 'дня' : 'дней';
+  document.getElementById('nextDateMeta').textContent = remaining === 0 ? 'Сегодня. Пусть этот день будет особенным.' : 'Осталось ' + remaining + ' ' + word + ' · ' + formatPhotoDate(next.date);
+  card.classList.remove('hidden');
+}
 function openExtras(type) {
   activeExtraType = ['notes','capsules','specialDates','timeline'].includes(type) ? type : 'notes';
   const config = {
@@ -775,6 +815,7 @@ function closeExtras(event) {
   extrasModal.classList.add('hidden');
 }
 function renderExtras() {
+  updateNextSpecialDate();
   extrasList.innerHTML = '';
   if (extrasLoadError) {
     const warning = document.createElement('p');
@@ -783,7 +824,8 @@ function renderExtras() {
     extrasList.appendChild(warning);
     return;
   }
-  const items = coupleExtras[activeExtraType] || [];
+  const items = [...(coupleExtras[activeExtraType] || [])];
+  if (activeExtraType === 'timeline' || activeExtraType === 'specialDates') items.sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')));
   if (!items.length) {
     const empty = document.createElement('p');
     empty.className = 'empty';
