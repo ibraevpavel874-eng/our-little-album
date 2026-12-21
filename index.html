@@ -92,7 +92,7 @@ button:active{transform:scale(.985)}
 .extras-form input,.extras-form textarea{width:100%;margin:0;background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:11px;padding:11px 13px;font:inherit}
 .extras-form textarea{resize:vertical;min-height:90px}
 .extras-form button{margin:0}
-.extra-repeat{display:flex!important;align-items:center;gap:8px;font-size:12px;color:var(--muted)}
+.extra-repeat{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted)}
 .extra-repeat input{width:16px;height:16px;margin:0;accent-color:var(--accent)}
 .extras-message{min-height:18px;margin-top:8px;color:var(--muted);font-size:12px}
 .postcard-modal{position:fixed;inset:0;z-index:1200;background:rgba(20,20,20,.58);display:flex;align-items:center;justify-content:center;padding:16px}
@@ -857,7 +857,7 @@ function openExtras(type) {
   extraDate.classList.toggle('hidden', !config.date);
   document.getElementById('extraRepeatWrap').classList.toggle('hidden', activeExtraType !== 'specialDates');
   document.getElementById('extraRepeatYearly').checked = false;
-  extraDate.min = activeExtraType === 'capsules' || activeExtraType === 'specialDates' ? getLocalDateInputValue() : '';
+  extraDate.min = activeExtraType === 'capsules' ? getLocalDateInputValue() : '';
   extraTitle.placeholder = activeExtraType === 'specialDates' ? 'Название даты' : activeExtraType === 'timeline' ? 'Название события' : 'Заголовок';
   extraSaveButton.textContent = config.button;
   extraTitle.value = '';
@@ -938,9 +938,11 @@ function renderExtras() {
       const date = new Date((occurrence || item.date || '') + 'T00:00:00');
       const today = new Date();
       today.setHours(0,0,0,0);
-      const remaining = Math.max(0, Math.ceil((date - today) / 86400000));
+      const remaining = Math.ceil((date - today) / 86400000);
       const meta = document.createElement('small');
-      meta.textContent = remaining === 0 ? 'Сегодня!' : 'Осталось дней: ' + remaining + ' · ' + formatPhotoDate(occurrence || item.date) + (item.repeatYearly ? ' · повторяется ежегодно' : '');
+      const dateLabel = formatPhotoDate(occurrence || item.date);
+      meta.textContent = remaining === 0 ? 'Сегодня!' : remaining < 0 ? 'Прошло дней: ' + Math.abs(remaining) + ' · ' + dateLabel : 'Осталось дней: ' + remaining + ' · ' + dateLabel;
+      if (item.repeatYearly) meta.textContent += ' · повторяется ежегодно';
       card.appendChild(meta);
     }
     const remove = document.createElement('button');
