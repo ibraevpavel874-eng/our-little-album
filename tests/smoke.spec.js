@@ -403,7 +403,7 @@ test('all four AI styles complete the full photo-to-JPEG pipeline', async ({ pag
         style,
         type: blob.type,
         size: blob.size,
-        width: (await createImageBitmap(blob)).width
+        width: await (async () => { const bitmap = await createImageBitmap(blob); const width = bitmap.width; bitmap.close?.(); return width; })()
       });
     }
     return output;
@@ -414,5 +414,26 @@ test('all four AI styles complete the full photo-to-JPEG pipeline', async ({ pag
     expect(result.size).toBeGreaterThan(1000);
     expect(result.width).toBeGreaterThan(0);
   }
+});
+
+test('AI runtime can recover after a temporary CDN failure', async ({ page }) => {
+  let attempts = 0;
+  await page.route('https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/ort.min.js', async route => {
+    attempts++;
+    if (attempts === 1) return route.abort();
+    return route.fulfill({
+      status: 200,
+      contentType: 'application/javascript',
+      body: 'window.ort = { env: { wasm: {} } };'
+    });
+  });
+  await page.goto('/');
+  const recovered = await page.evaluate(async () => {
+    try { await loadAnimeRuntime(); } catch (_) {}
+    const runtime = await loadAnimeRuntime();
+    return Boolean(runtime && window.ort);
+  });
+  expect(recovered).toBe(true);
+  expect(attempts).toBe(2);
 });
 
