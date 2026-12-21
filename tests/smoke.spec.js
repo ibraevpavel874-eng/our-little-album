@@ -514,3 +514,31 @@ test('photo resizing releases its temporary object URL', async ({ page }) => {
   expect(result).toBe(1);
 });
 
+test('failed MP3 settings save keeps the previous track and removes the new upload', async ({ page }) => {
+  await page.goto('/');
+  await page.evaluate(async () => {
+    currentCouple = { id: 'couple-test' };
+    musicUrl = 'storage://couple-test/music/previous.mp3';
+    window.__removedMusic = [];
+    sb.storage.from = () => ({
+      upload: async () => ({ error: null }),
+      remove: async paths => { window.__removedMusic.push(...paths); return { error: null }; }
+    });
+    sb.from = () => ({
+      select: () => ({ eq: () => ({ limit: async () => ({ data: [{ id: 'settings-test' }], error: null }) }) }),
+      update: () => ({ eq: async () => ({ error: { message: 'write denied' } }) })
+    });
+    const file = new File([new Uint8Array([1,2,3])], 'new-song.mp3', { type: 'audio/mpeg' });
+    await handleMusicUpload({ target: { files: [file], value: 'selected' } });
+  });
+  const result = await page.evaluate(() => ({
+    url: musicUrl,
+    removed: window.__removedMusic,
+    status: musicFileStatus.textContent
+  }));
+  expect(result.url).toBe('storage://couple-test/music/previous.mp3');
+  expect(result.removed).toHaveLength(1);
+  expect(result.removed[0]).toContain('/music/');
+  expect(result.status).toContain('старый трек оставлен');
+});
+
