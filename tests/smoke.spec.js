@@ -272,3 +272,38 @@ test('photos with failed processing show a retry action', async ({ page }) => {
   });
   await expect(page.locator('.retry-style')).toContainText('Повторить стилизацию');
 });
+
+
+test('personal MP3 uploads into private couple storage and updates settings', async ({ page }) => {
+  await page.goto('/');
+  await page.evaluate(async () => {
+    currentCouple = { id: 'couple-test' };
+    window.__musicUpload = null;
+    window.__musicSettings = null;
+    sb.storage.from = () => ({
+      upload: async (path, file, options) => {
+        window.__musicUpload = { path, type: file.type, options };
+        return { error: null };
+      },
+      remove: async () => ({ error: null })
+    });
+    sb.from = () => ({
+      select: () => ({ eq: () => ({ limit: async () => ({ data: [{ id: 'settings-test' }], error: null }) }) }),
+      update: patch => ({ eq: async () => { window.__musicSettings = patch; return { error: null }; } })
+    });
+    const file = new File([new Uint8Array([1,2,3])], 'our-song.mp3', { type: 'audio/mpeg' });
+    await handleMusicUpload({ target: { files: [file], value: 'selected' } });
+  });
+  const result = await page.evaluate(() => ({
+    upload: window.__musicUpload,
+    settings: window.__musicSettings,
+    musicUrl,
+    status: musicFileStatus.textContent
+  }));
+  expect(result.upload.path).toMatch(/^couple-test\\/music\\/.+\\.mp3$/);
+  expect(result.upload.type).toBe('audio/mpeg');
+  expect(result.upload.options.upsert).toBe(false);
+  expect(result.settings.music_url).toBe(result.musicUrl);
+  expect(result.musicUrl).toContain('storage://couple-test/music/');
+  expect(result.status).toContain('our-song.mp3');
+});
