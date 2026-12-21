@@ -29,7 +29,7 @@ jobs:
       - name: Install browser test tools
         run: |
           npm install --no-save @playwright/test
-          npx playwright install --with-deps chromium
+          npx playwright install chromium
       - name: Check inline JavaScript syntax
         run: |
           node - <<'NODE'
