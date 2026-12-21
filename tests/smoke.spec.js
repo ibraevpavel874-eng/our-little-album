@@ -437,3 +437,80 @@ test('AI runtime can recover after a temporary CDN failure', async ({ page }) =>
   expect(attempts).toBe(2);
 });
 
+test('a photo left pending by a closed tab can resume styling', async ({ page }) => {
+  await page.goto('/');
+  await page.evaluate(async () => {
+    document.getElementById('appScreen').classList.remove('hidden');
+    currentPhotos = [{
+      id: 'pending-photo',
+      original_path: 'couple/pending.jpg',
+      cartoon_path: null,
+      cartoon_style: 'animeganv2',
+      processing_status: 'pending',
+      created_at: '2026-03-01T10:00:00Z'
+    }];
+    sb.storage.from = () => ({
+      createSignedUrls: async paths => ({ data: paths.map(path => ({ path, signedUrl: 'data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=' })), error: null })
+    });
+    await switchTab('real');
+  });
+  await expect(page.locator('.retry-style')).toContainText('Продолжить стилизацию');
+});
+
+test('photo row deletion failure does not remove original files', async ({ page }) => {
+  await page.goto('/');
+  await page.evaluate(() => {
+    currentCouple = { id: 'couple-test' };
+    window.__storageRemoveCalls = 0;
+    sb.from = () => ({
+      delete: () => ({ eq: async () => ({ error: { message: 'database unavailable' } }) })
+    });
+    sb.storage.from = () => ({
+      remove: async () => { window.__storageRemoveCalls++; return { error: null }; }
+    });
+  });
+  await page.once('dialog', dialog => dialog.accept());
+  await page.evaluate(() => deletePhoto('photo-1', 'couple-test/original.jpg', 'couple-test/anime.jpg'));
+  const result = await page.evaluate(() => ({ calls: window.__storageRemoveCalls, message: uploadMsg.textContent }));
+  expect(result.calls).toBe(0);
+  expect(result.message).toContain('Не удалось удалить запись фотографии');
+});
+
+test('double-clicking save on shared notes creates only one record', async ({ page }) => {
+  await page.goto('/');
+  await page.evaluate(async () => {
+    currentCouple = { id: 'couple-test' };
+    window.__extrasUploadCalls = 0;
+    sb.storage.from = () => ({
+      download: async () => ({ data: null, error: { statusCode: '404', message: 'Object not found' } }),
+      upload: async () => {
+        window.__extrasUploadCalls++;
+        await new Promise(resolve => setTimeout(resolve, 120));
+        return { error: null };
+      }
+    });
+    await loadCoupleExtras();
+    openExtras('notes');
+  });
+  await page.locator('#extraTitle').fill('Одно послание');
+  await page.locator('#extraText').fill('Только одна запись.');
+  await page.evaluate(() => Promise.all([saveExtra(), saveExtra()]));
+  const result = await page.evaluate(() => ({ uploads: window.__extrasUploadCalls, count: coupleExtras.notes.length }));
+  expect(result.uploads).toBe(1);
+  expect(result.count).toBe(1);
+});
+
+test('photo resizing releases its temporary object URL', async ({ page }) => {
+  await page.goto('/');
+  const result = await page.evaluate(async () => {
+    const original = URL.revokeObjectURL.bind(URL);
+    let revoked = 0;
+    URL.revokeObjectURL = value => { revoked++; return original(value); };
+    const file = new File([new Uint8Array([137,80,78,71])], 'invalid.png', { type: 'image/png' });
+    try { await resizeToJpeg(file); } catch (_) {}
+    URL.revokeObjectURL = original;
+    return revoked;
+  });
+  expect(result).toBe(1);
+});
+
