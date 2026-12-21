@@ -311,6 +311,7 @@ const SUPABASE_ANON_KEY = "sb_publishable_bPzJTfSB6gndYrYO5GJdug_eQP0znHq";
 const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
 let currentUser = null, currentCouple = null, currentPhotos = [], currentTab = 'real';
+let coupleAccessBlocked = false;
 let coupleExtras = { notes: [], capsules: [], specialDates: [], timeline: [], favorites: [] };
 let activeExtraType = 'notes';
 let extrasLoadError = '';
@@ -360,13 +361,32 @@ async function checkSession() {
 }
 
 async function loadCouple() {
-  const { data: members } = await sb.from('couple_members').select('couple_id').eq('user_id', currentUser.id).limit(1);
-  if (!members || !members.length) {
+  coupleAccessBlocked = false;
+  const { data: members, error: memberError } = await sb.from('couple_members')
+    .select('couple_id').eq('user_id', currentUser.id).limit(1);
+  if (memberError) {
+    coupleAccessBlocked = true;
     coupleScreen.classList.remove('hidden');
     appScreen.classList.add('hidden');
+    coupleMsg.textContent = 'Не удалось проверить доступ к вашей паре: ' + memberError.message + '. Обновите страницу или проверьте соединение. Новую пару пока создавать нельзя.';
     return;
   }
-  const { data: couple } = await sb.from('couples').select('*').eq('id', members[0].couple_id).single();
+  if (!members || !members.length) {
+    currentCouple = null;
+    coupleScreen.classList.remove('hidden');
+    appScreen.classList.add('hidden');
+    coupleMsg.textContent = '';
+    return;
+  }
+  const { data: couple, error: coupleError } = await sb.from('couples')
+    .select('*').eq('id', members[0].couple_id).single();
+  if (coupleError || !couple) {
+    coupleAccessBlocked = true;
+    coupleScreen.classList.remove('hidden');
+    appScreen.classList.add('hidden');
+    coupleMsg.textContent = 'Участие в паре найдено, но данные пары не удалось прочитать: ' + (coupleError?.message || 'пара не найдена') + '. Создание новой пары заблокировано, чтобы не потерять связь с существующими данными.';
+    return;
+  }
   currentCouple = couple;
   coupleScreen.classList.add('hidden');
   appScreen.classList.remove('hidden');
@@ -374,6 +394,10 @@ async function loadCouple() {
 }
 
 async function createCouple() {
+  if (coupleAccessBlocked) {
+    coupleMsg.textContent = 'Сначала восстановите доступ к данным пары. Создание новой пары сейчас заблокировано, чтобы не создать дубликат.';
+    return;
+  }
   const name = coupleName.value.trim() || "Our Little Album";
   const start_date = startDate.value || new Date().toISOString().slice(0,10);
   coupleMsg.textContent = 'Создаём вашу пару…';
@@ -392,6 +416,10 @@ async function createCouple() {
 }
 
 async function joinCouple() {
+  if (coupleAccessBlocked) {
+    coupleMsg.textContent = 'Сначала восстановите доступ к данным пары. Повторите вход после обновления страницы.';
+    return;
+  }
   const code = joinCode.value.trim();
   if (!code) return coupleMsg.textContent = "Введите код";
   const { error } = await sb.rpc('join_couple_by_code', { p_code: code });
@@ -436,9 +464,16 @@ function updateDaysCounter() {
 
 async function updateStartDate(val) {
   if (!val || !currentCouple) return;
-  await sb.from('couples').update({ start_date: val }).eq('id', currentCouple.id);
+  const previous = currentCouple.start_date;
+  const { error } = await sb.from('couples').update({ start_date: val }).eq('id', currentCouple.id);
+  if (error) {
+    settingsStartDate.value = previous || '';
+    uploadMsg.textContent = 'Не удалось изменить дату начала отношений: ' + error.message;
+    return;
+  }
   currentCouple.start_date = val;
   updateDaysCounter();
+  uploadMsg.textContent = 'Дата начала отношений обновлена.';
 }
 async function copyInvite() {
   const code = currentCouple?.invite_code || '';
