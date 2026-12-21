@@ -216,7 +216,7 @@ test('all additional AnimeGANv2 styles load and run in browser WASM', async ({ p
     for (const style of ['hayao', 'shinkai', 'paprika']) {
       const session = await getAnimeSession(style);
       const feeds = {};
-      feeds[session.inputNames[0]] = new ort.Tensor('float32', input, [1, 3, 512, 512]);
+      feeds[session.inputNames[0]] = new ort.Tensor('float32', input, [1, 512, 512, 3]);
       const result = await session.run(feeds);
       const values = result[session.outputNames[0]]?.data;
       output.push({
