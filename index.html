@@ -56,6 +56,7 @@ h1,h2,h3{font-family:Georgia,"Times New Roman",serif;font-weight:500;letter-spac
 header{max-width:1240px;padding:24px 28px 20px;align-items:center}
 .brand{font-family:Georgia,"Times New Roman",serif;font-size:23px;font-weight:600;letter-spacing:.01em}
 .days-badge{background:var(--panel);padding:8px 15px;border-color:var(--border);color:var(--accent)}
+.anniversary-counter{font-size:11px;color:var(--muted);margin:5px 0 0 4px;letter-spacing:.02em}
 .layout{max-width:1240px;grid-template-columns:255px minmax(0,1fr);gap:22px;padding:0 28px 55px}
 .layout>.panel{border-radius:20px;padding:19px;box-shadow:0 10px 35px rgba(48,39,29,.035)}
 main{min-width:0;background:var(--panel);border:1px solid var(--border);border-radius:22px;padding:24px;min-height:440px}
@@ -69,8 +70,10 @@ button:active{transform:scale(.985)}
 .card{border:0;border-radius:14px;background:var(--accent-soft);box-shadow:0 5px 18px rgba(30,25,20,.06)}
 .empty{border:1px dashed var(--border);border-radius:16px;padding:50px 18px}
 .moment-tools{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 16px}
+.moment-actions{display:flex;gap:8px;flex-wrap:wrap}
 .moment-tools button{width:auto;margin:0;padding:9px 14px}
-.moment-tools span{font-size:11px;color:var(--muted)}
+.moment-tools span{font-size:11px;color:var(--muted);max-width:390px}
+@media(max-width:780px){.moment-actions{width:100%}.moment-actions button{flex:1}.moment-tools span{max-width:none}}
 .card .favorite{position:absolute;left:8px;top:8px;width:32px;height:32px;padding:0;margin:0;border-radius:50%;background:rgba(255,255,255,.9);color:#715e50;font-size:18px;line-height:1}
 .card .favorite.is-favorite{color:#9b5965}
 .card .photo-date{position:absolute;left:8px;bottom:8px;padding:5px 8px;border-radius:8px;background:rgba(20,20,20,.58);color:#fff;font-size:11px}
@@ -119,6 +122,7 @@ button:active{transform:scale(.985)}
     <div>
       <div class="brand">PK <span style="font:400 15px Georgia,serif;color:var(--muted)"> / Our Little Album</span></div>
       <div id="daysCounter" class="days-badge" style="margin-top:6px">♡ 0 дней вместе</div>
+      <div id="anniversaryCounter" class="anniversary-counter"></div>
     </div>
     <div class="tabs">
       <button id="tabReal" class="tab-btn active" onclick="switchTab('real')">Моменты</button>
@@ -176,7 +180,7 @@ button:active{transform:scale(.985)}
     </aside>
     <main>
       <div class="album-heading"><div><div class="kicker">PK · OUR LITTLE WORLD</div><h1 id="albumTitle">История, которую вы создаёте вместе.</h1><p id="albumSubtitle">Маленькие моменты, которые хочется сохранить.</p></div><div class="edition">private collection · for two</div></div>
-      <div class="moment-tools"><button class="secondary" type="button" onclick="showRandomMoment()">Случайный момент</button><span id="favoriteHint">AnimeGANv2: аниме-иллюстрация, не чиби. Обработка идёт в браузере; обе версии сохраняются в закрытом альбоме. Модель (~8 МБ) скачивается при первой обработке.</span></div>
+      <div class="moment-tools"><div class="moment-actions"><button class="secondary" type="button" onclick="showRandomMoment()">Случайный момент</button><button class="secondary" type="button" onclick="showThisDay()">Этот день в истории</button></div><span id="favoriteHint">AnimeGANv2: аниме-иллюстрация, не чиби. Обработка идёт в браузере; обе версии сохраняются в закрытом альбоме. Модель (~8 МБ) скачивается при первой обработке.</span></div>
       <div id="gallery" class="gallery"></div>
       <div id="emptyMsg" class="empty hidden">Здесь пока пусто — добавьте первое фото ♡</div>
     </main>
@@ -286,11 +290,25 @@ async function initApp() {
 
 function updateDaysCounter() {
   const sd = currentCouple?.start_date;
-  if (!sd) return daysCounter.textContent = "♡ 0 дней вместе";
-  const days = Math.max(0, Math.floor((Date.now() - new Date(sd).getTime()) / 86400000));
+  if (!sd) {
+    daysCounter.textContent = '♡ 0 дней вместе';
+    anniversaryCounter.textContent = '';
+    return;
+  }
+  const [year, month, day] = sd.split('-').map(Number);
+  const now = new Date();
+  const todayUtc = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+  const startUtc = Date.UTC(year, month - 1, day);
+  const days = Math.max(0, Math.floor((todayUtc - startUtc) / 86400000));
   const m10 = days % 10, m100 = days % 100;
-  const word = (m10 === 1 && m100 !== 11) ? "день" : ([2,3,4].includes(m10) && ![12,13,14].includes(m100) ? "дня" : "дней");
+  const word = (m10 === 1 && m100 !== 11) ? 'день' : ([2,3,4].includes(m10) && ![12,13,14].includes(m100) ? 'дня' : 'дней');
   daysCounter.textContent = `♡ ${days} ${word} вместе`;
+
+  const todayLocal = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  let next = new Date(now.getFullYear(), month - 1, day);
+  if (next < todayLocal) next = new Date(now.getFullYear() + 1, month - 1, day);
+  const remaining = Math.round((Date.UTC(next.getFullYear(), next.getMonth(), next.getDate()) - todayUtc) / 86400000);
+  anniversaryCounter.textContent = remaining === 0 ? 'Сегодня ваша годовщина' : `До следующей годовщины: ${remaining} дн.`;
 }
 
 async function updateStartDate(val) {
@@ -444,6 +462,25 @@ async function renderGallery() {
     emptyMsg.textContent = 'Не удалось открыть фотографии. Попробуйте обновить страницу.';
     emptyMsg.classList.remove('hidden');
   }
+}
+async function showThisDay() {
+  const now = new Date();
+  const matches = currentPhotos.filter(photo => {
+    if (!photo.original_path || !photo.created_at) return false;
+    const date = new Date(photo.created_at);
+    return date.getMonth() === now.getMonth() && date.getDate() === now.getDate();
+  });
+  if (!matches.length) {
+    uploadMsg.textContent = 'В этот день в прошлые годы пока нет загруженных фотографий.';
+    return;
+  }
+  const photo = matches[Math.floor(Math.random() * matches.length)];
+  const { data, error } = await sb.storage.from('our-photos').createSignedUrl(photo.original_path, 3600);
+  if (error || !data?.signedUrl) {
+    uploadMsg.textContent = 'Не удалось открыть воспоминание. Попробуйте ещё раз.';
+    return;
+  }
+  openLightbox(data.signedUrl);
 }
 async function showRandomMoment() {
   const candidates = currentPhotos.filter(p => p.original_path);
