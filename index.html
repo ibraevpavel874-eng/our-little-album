@@ -449,9 +449,33 @@ async function loadSettings() {
   }
 }
 async function saveSettings(patch) {
-  if (!currentCouple) return;
-  const { data } = await sb.from('app_settings').select('id').eq('couple_id', currentCouple.id).limit(1);
-  if (data && data[0]) await sb.from('app_settings').update(patch).eq('id', data[0].id);
+  if (!currentCouple) return false;
+  const { data, error: selectError } = await sb.from('app_settings').select('id').eq('couple_id', currentCouple.id).limit(1);
+  if (selectError) {
+    uploadMsg.textContent = 'Не удалось проверить настройки: ' + selectError.message;
+    return false;
+  }
+  if (data && data[0]) {
+    const { error } = await sb.from('app_settings').update(patch).eq('id', data[0].id);
+    if (error) {
+      uploadMsg.textContent = 'Не удалось сохранить настройки: ' + error.message;
+      return false;
+    }
+    return true;
+  }
+  const { error } = await sb.from('app_settings').insert({
+    couple_id: currentCouple.id,
+    theme: 'warm',
+    music_enabled: false,
+    volume: 70,
+    music_style: 'piano',
+    ...patch
+  });
+  if (error) {
+    uploadMsg.textContent = 'Не удалось создать настройки: ' + error.message;
+    return false;
+  }
+  return true;
 }
 async function setTheme(theme, save = true) {
   const aliases = { peach: 'warm', coffee: 'warm', pink: 'rosewood', dark: 'midnight' };
@@ -1280,17 +1304,24 @@ async function toggleMusic() {
   await saveSettings({ music_enabled: true });
 }
 async function changeMusicStyle(val) {
-  musicStyle = val; await saveSettings({ music_style: val });
+  const previous = musicStyle;
+  if (!await saveSettings({ music_style: val })) {
+    document.getElementById('musicStyle').value = previous;
+    return;
+  }
+  musicStyle = val;
   if (musicPlaying && !musicUrl) { clearTimeout(musicTimer); scheduleNext(); }
 }
 async function saveMusicUrl(val) {
   const previous = musicUrl;
-  musicUrl = val.trim();
-  await saveSettings({ music_url: musicUrl });
+  const next = val.trim();
+  if (!await saveSettings({ music_url: next })) return;
+  musicUrl = next;
   if (previous.startsWith('storage://')) {
-    await sb.storage.from('our-photos').remove([previous.slice('storage://'.length)]);
+    const { error } = await sb.storage.from('our-photos').remove([previous.slice('storage://'.length)]);
+    if (error) musicFileStatus.textContent = 'Настройка сохранена, но старый MP3 не удалось удалить: ' + error.message;
   }
-  musicFileStatus.textContent = '';
+  if (!musicFileStatus.textContent.startsWith('Настройка сохранена')) musicFileStatus.textContent = '';
   if (musicPlaying) { stopMusic(); await toggleMusic(); }
 }
 async function handleMusicUpload(event) {
@@ -1318,10 +1349,18 @@ async function handleMusicUpload(event) {
     return;
   }
   const previous = musicUrl;
-  musicUrl = 'storage://' + path;
-  await saveSettings({ music_url: musicUrl });
+  const next = 'storage://' + path;
+  if (!await saveSettings({ music_url: next })) {
+    await sb.storage.from('our-photos').remove([path]);
+    musicUrl = previous;
+    musicFileStatus.textContent = 'MP3 загружен, но настройку не удалось сохранить. Старый трек оставлен без изменений.';
+    event.target.value = '';
+    return;
+  }
+  musicUrl = next;
   if (previous.startsWith('storage://')) {
-    await sb.storage.from('our-photos').remove([previous.slice('storage://'.length)]);
+    const { error: removeError } = await sb.storage.from('our-photos').remove([previous.slice('storage://'.length)]);
+    if (removeError) console.warn('PK old MP3 cleanup:', removeError);
   }
   musicFileStatus.textContent = 'Загружен трек: ' + file.name;
   document.getElementById('musicUrl').value = '';
