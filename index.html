@@ -216,7 +216,8 @@ button:active{transform:scale(.985)}
           <option value="shinkai">Романтичное яркое аниме</option>
           <option value="paprika">Выразительный мультфильм</option>
         </select>
-        <div id="animeStyleInfo" style="font-size:11px;color:var(--muted);margin-top:-3px">Обработка идёт прямо в браузере: фото не отправляется стороннему сервису, оригинал хранится отдельно. Модели AnimeGANv2 предназначены для личного некоммерческого использования.</div>
+        <div id="animeStyleInfo" style="font-size:11px;color:var(--muted);margin-top:-3px">Выбранный стиль применяется к новым фотографиям.</div>
+        <div id="animeStyleNotice" style="font-size:11px;color:var(--muted);margin-top:5px">Обработка выполняется в браузере: фото не отправляется стороннему сервису стилизации. Оригинал сохраняется отдельно. Первый запуск может занять больше времени из-за загрузки модели. Модели AnimeGANv2 разрешены для некоммерческого использования; коммерческое применение требует разрешения автора.</div>
       </div>
       <div class="settings-item">
         <label>Добавить фото</label>
@@ -1005,7 +1006,7 @@ function saveAnimeStyle(value) {
   const style = Object.prototype.hasOwnProperty.call(ANIME_MODELS, value) ? value : 'portrait';
   localStorage.setItem('pk_anime_style', style);
   const info = document.getElementById('animeStyleInfo');
-  if (info) info.textContent = ANIME_MODELS[style].label + ' · применяется к новым фотографиям.';
+  if (info) info.textContent = 'Выбран стиль: ' + ANIME_MODELS[style].label + '. Применяется к новым фотографиям.';
 }
 
 function loadAnimeRuntime() {
