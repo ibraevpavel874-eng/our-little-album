@@ -563,6 +563,65 @@ test('in-progress photo styling displays a non-clickable progress state', async 
   await expect(page.locator('.retry-style')).toHaveCount(0);
 });
 
+
+test('Supabase connection check verifies access and removes its temporary storage file', async ({ page }) => {
+  await page.goto('/');
+  await page.evaluate(async () => {
+    currentUser = { id: 'user-test' };
+    currentCouple = { id: 'couple-test' };
+    window.__diagnosticUpload = null;
+    window.__diagnosticRemoved = false;
+    sb.auth.getUser = async () => ({ data: { user: { id: 'user-test' } }, error: null });
+    sb.from = table => ({
+      select() { return this; },
+      eq() { return this; },
+      limit: async () => ({ data: [], error: null }),
+      maybeSingle: async () => ({ data: table === 'couple_members' ? { couple_id: 'couple-test' } : { id: 'couple-test' }, error: null })
+    });
+    sb.storage.from = () => ({
+      list: async () => ({ data: [], error: null }),
+      createSignedUrl: async () => ({ data: { signedUrl: 'https://example.test/signed' }, error: null }),
+      upload: async (path, blob) => { window.__diagnosticUpload = path; return { error: null }; },
+      remove: async paths => { window.__diagnosticRemoved = paths[0] === window.__diagnosticUpload; return { error: null }; },
+      download: async () => ({ data: new Blob([JSON.stringify({ notes: [], capsules: [], specialDates: [] })]), error: null })
+    });
+    await runSupabaseCheck();
+  });
+  const result = await page.locator('#supabaseCheckResult').textContent();
+  expect(result).toContain('Все доступные проверки Supabase пройдены');
+  expect(result).toContain('Запись и удаление в Storage');
+  expect(await page.evaluate(() => window.__diagnosticUpload)).toContain('pk-connection-check-');
+  expect(await page.evaluate(() => window.__diagnosticRemoved)).toBe(true);
+  await expect(page.locator('#supabaseCheckButton')).toBeEnabled();
+});
+
+test('Supabase connection check reports denied storage access without touching album data', async ({ page }) => {
+  await page.goto('/');
+  await page.evaluate(async () => {
+    currentUser = { id: 'user-test' };
+    currentCouple = { id: 'couple-test' };
+    window.__diagnosticWrites = 0;
+    sb.auth.getUser = async () => ({ data: { user: { id: 'user-test' } }, error: null });
+    sb.from = table => ({
+      select() { return this; },
+      eq() { return this; },
+      limit: async () => ({ data: [], error: null }),
+      maybeSingle: async () => ({ data: table === 'couple_members' ? { couple_id: 'couple-test' } : { id: 'couple-test' }, error: null })
+    });
+    sb.storage.from = () => ({
+      list: async () => ({ data: null, error: { message: 'row level security denied' } }),
+      upload: async () => { window.__diagnosticWrites++; return { error: null }; },
+      remove: async () => ({ error: null })
+    });
+    await runSupabaseCheck();
+  });
+  const result = await page.locator('#supabaseCheckResult').textContent();
+  expect(result).toContain('Просмотр закрытого хранилища');
+  expect(result).toContain('row level security denied');
+  expect(await page.evaluate(() => window.__diagnosticWrites)).toBe(0);
+  await expect(page.locator('#supabaseCheckButton')).toBeEnabled();
+});
+
 test('shared memories cannot be overwritten when the initial download fails', async ({ page }) => {
   await page.goto('/');
   await page.evaluate(async () => {
